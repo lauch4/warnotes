@@ -1,0 +1,3 @@
+1. backup
+2. canary
+3. rollback

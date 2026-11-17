@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WarNotes</title>
+  </head>
+  <body>
+    <script>
+      // Tema antes del primer render (sin parpadeo). Mismo valor que guarda la app.
+      try {
+        var root = document.documentElement;
+        var theme = JSON.parse(localStorage.getItem("warnotes:theme") || '"warnotes"');
+        if (theme === "custom") {
+          var custom = JSON.parse(localStorage.getItem("warnotes:customTheme") || "{}");
+          theme = custom.base || "warnotes";
+          var vars = JSON.parse(localStorage.getItem("warnotes:themeVars") || "{}");
+          for (var k in vars) root.style.setProperty(k, vars[k]);
+        }
+        root.dataset.theme = theme;
+      } catch (e) {
+        document.documentElement.dataset.theme = "warnotes";
+      }
+    </script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

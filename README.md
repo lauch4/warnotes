@@ -1,0 +1,147 @@
+<p align="center">
+  <img src="src-tauri/icons/128x128@2x.png" width="128" alt="WarNotes icon: a riveted steel plate with a forged W">
+</p>
+
+<h1 align="center">WarNotes</h1>
+
+<p align="center">
+  <b>Field notes for the people who keep systems running.</b><br>
+  A Markdown notebook built by a sysadmin, for sysadmins and everyone who works in IT.
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/hero.png" alt="WarNotes: a runbook open in the default theme">
+</p>
+
+---
+
+## Not another notes app
+
+Most notes apps are designed to look friendly. WarNotes is designed to be **trusted**.
+
+It's the runbook you open at 3 AM in the middle of an incident. It's the procedure your team follows step by step,
+and the command you only need twice a year and can't afford to get wrong. It looks like a piece of equipment, not a
+lifestyle app: graphite, amber, monospaced labels and nothing that gets in the way of reading.
+
+Use it for:
+
+- **Procedures**: runbooks, postmortems, change requests, checklists.
+- **Day-to-day work notes**: the commands, the gotchas, the "how did we fix this last time".
+- **Your own notes**: tech, study, homelab or anything else, in a separate workspace with its own folder.
+
+Everything is stored as plain Markdown files in a folder you choose, so your notes outlive any app, including this one.
+
+## What it does
+
+### Search that finds what you meant
+
+<img src="docs/screenshots/search.png" alt="Search results with highlighted matches, folder and date">
+
+- **Ranked results** (BM25, powered by Tantivy) instead of "every note that contains the letters".
+- **Forgiving**: accent-insensitive and typo tolerant. `rolback` finds *rollback*.
+- **Operators**: `"exact phrase"`, `-exclude`, `folder:linux`, `title:lvm`, and the last word matches as you type.
+- **Context on every result**: which folder the note lives in and its date. The "storage" note from a course and the
+  "storage" note from work never get mixed up.
+
+### Folders, not tag soup
+
+<img src="docs/screenshots/folders.png" alt="Folder picker: a checklist of nested folders">
+
+Nested tags become a real folder tree: `Linux/Storage` shows up as **Linux › Storage**. A note can live in several
+folders at once, folders can be empty, and notes can be dragged into a manual order.
+
+### Images, the way a word processor does it
+
+<img src="docs/screenshots/resize.png" alt="An image selected with resize handles and its width in pixels">
+
+Paste a screenshot or drag files onto a note. Click an image and drag a corner to resize it. The result is plain
+`<img width="520">` in the Markdown, so nothing proprietary ends up in your notes. Videos play inline.
+
+### Export the way your team works
+
+- **Word / Google Docs (.docx)**: headings, lists, tables and code blocks survive the upload to Drive. Bash stays in
+  a shaded monospace block.
+- **PDF**, **single-file HTML** with the images inside, and **Markdown** with its attachments in a folder next to it.
+
+### Your files, handled with care
+
+- **Atomic, self-verifying writes**: temp file, fsync, rename. Before writing, WarNotes parses the result back and
+  checks that only what you changed actually changed. If it didn't, nothing is written.
+- **No silent overwrites**: if a note changed on disk while you were editing it (another device, another editor),
+  WarNotes refuses to save over it and tells you.
+- **Deleting is recoverable**: notes go to the app's Trash, and permanent deletion goes to your system trash.
+- **Workspaces**: Work and Personal, each its own folder, switched from the sidebar.
+- **Sync is up to you**: Dropbox, Syncthing, git or nothing. WarNotes just reads and writes files.
+
+## The details
+
+The small things are the point.
+
+### Typography: IBM Plex
+
+WarNotes ships **IBM Plex Sans** for reading and **IBM Plex Mono** for code and labels. Both are bundled inside the
+app, so nothing is downloaded from the internet.
+
+- Plex replaced Helvetica as IBM's corporate typeface in 2017, after more than fifty years
+  ([Wikipedia](https://en.wikipedia.org/wiki/IBM_Plex)).
+- It was designed by Mike Abbink at IBM together with the Bold Monday foundry
+  ([Wikipedia](https://en.wikipedia.org/wiki/IBM_Plex)).
+- The italic of Plex Mono was inspired by the *Italic 12* typeface of the **IBM Selectric typewriter**
+  ([Wikipedia](https://en.wikipedia.org/wiki/IBM_Plex)).
+- It's open source under the SIL Open Font License ([IBM/plex](https://github.com/IBM/plex)).
+
+Its lineage runs from mainframes to typewriters, which suits a tool that should feel like equipment.
+
+### Themes
+
+<img src="docs/screenshots/themes.png" alt="The six themes side by side">
+
+| Theme | Character |
+|---|---|
+| **WarNotes** (default) | Graphite and amber, uppercase monospaced labels, like an equipment panel |
+| **Dark** / **Light** | Neutral, for long reading sessions |
+| **Aero** / **Aero Dark** | Glossy blue, straight out of the late-2000s desktop |
+| **OG** | Orange on black, old school |
+| **Custom** | Pick a base, a terminal palette and override any color |
+
+The custom profile starts from real terminal palettes: **xterm, Tango, Linux console, Solarized, Pastel, Dracula,
+Gruvbox and Nord**. From there you can override each color role, with a live preview.
+
+### Small things
+
+- **The icon**: a riveted steel plate with a forged W that breaks out of its frame.
+- **Status bar**: workspace, note and folder counts, the date and a clock, like a console.
+- **Keyboard first**: `Ctrl+N` new note, `Ctrl+F` search, `Ctrl+E` edit, `Ctrl+S` save and close, `Ctrl+Shift+T`
+  folders, `Ctrl+Alt+S` split view.
+- **Focus**: hide the sidebar or the list, resize the columns, and the layout is remembered.
+
+## Status
+
+**Pre-1.0.** It runs daily on Linux (Fedora, GNOME). Next up:
+
+- [ ] Migration helpers: bulk-move notes, rename and merge folders
+- [ ] Menu bar, preferences, quick open
+- [ ] Release packages
+- [ ] iPhone build
+
+## Build from source
+
+You need the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS (Rust, Node.js and the
+WebKitGTK development packages on Linux).
+
+```bash
+npm install
+npm run tauri dev        # development build: opens the sample workspace in fixtures/work
+cd src-tauri && cargo test
+```
+
+Internals, design decisions and the roadmap are in [`docs.md`](docs.md) (in Spanish).
+
+## Tech
+
+[Tauri 2](https://tauri.app) (Rust) · React 19 + TypeScript · [CodeMirror 6](https://codemirror.net) ·
+[Tantivy](https://github.com/quickwit-oss/tantivy) · markdown-it + DOMPurify · highlight.js · docx-rs
+
+## License
+
+Not chosen yet. It will be an open-source license, decided before the 1.0 public release.

@@ -1,0 +1,72 @@
+// Adjuntos dentro del markdown: qué se inserta al soltar/pegar, y cómo se cambia
+// el ancho de una imagen (redimensionar tipo Word desde la vista previa).
+
+const IMAGE = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i;
+const VIDEO = /\.(mp4|webm|ogv|mov|m4v)$/i;
+
+export const isImage = (name: string) => IMAGE.test(name);
+export const isVideo = (name: string) => VIDEO.test(name);
+
+/** "Mi foto.png" -> "@attachment/Mi%20foto.png" (los links de markdown no admiten espacios). */
+export const attachmentUrl = (name: string) => `@attachment/${name.replace(/ /g, "%20")}`;
+
+const stem = (name: string) => name.replace(/\.[^.]+$/, "");
+const escAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+
+/** Texto a insertar para un adjunto: imagen, video con reproductor o link. */
+export function attachmentSnippet(name: string): string {
+  if (isImage(name)) return `![${stem(name)}](${attachmentUrl(name)})`;
+  if (isVideo(name)) return `<video src="${attachmentUrl(name)}" controls width="640"></video>`;
+  return `[${name}](${attachmentUrl(name)})`;
+}
+
+/** Rangos de código (bloques ``` y `inline`): ahí una "imagen" es texto, no imagen. */
+function codeRanges(md: string): [number, number][] {
+  const ranges: [number, number][] = [];
+  let pos = 0;
+  let fenceStart: number | null = null;
+  for (const line of md.split("\n")) {
+    const start = pos;
+    pos += line.length + 1;
+    if (/^\s*(```|~~~)/.test(line)) {
+      if (fenceStart === null) fenceStart = start;
+      else {
+        ranges.push([fenceStart, pos]);
+        fenceStart = null;
+      }
+      continue;
+    }
+    if (fenceStart !== null) continue;
+    for (const m of line.matchAll(/`[^`\n]*`/g)) ranges.push([start + m.index!, start + m.index! + m[0].length]);
+  }
+  if (fenceStart !== null) ranges.push([fenceStart, md.length]);
+  return ranges;
+}
+
+const IMG_RE = /!\[([^\]\n]*)\]\(([^)\n]+?)(?:\s+"([^"\n]*)")?\)|<img\b[^>]*>/gi;
+
+/** Imágenes del markdown en orden de aparición (el mismo orden que los <img> de la vista previa). */
+function imageMatches(md: string) {
+  const code = codeRanges(md);
+  return [...md.matchAll(IMG_RE)].filter((m) => !code.some(([a, b]) => m.index! >= a && m.index! < b));
+}
+
+/**
+ * Cambia el ancho de la imagen número `index`. width = null vuelve al tamaño original.
+ * `![alt](src)` pasa a `<img src alt width>` (Notable también lo muestra).
+ */
+export function setImageWidth(md: string, index: number, width: number | null): string {
+  const m = imageMatches(md)[index];
+  if (!m) return md;
+  const [whole, alt, src] = m;
+  let next: string;
+  if (whole.startsWith("!")) {
+    if (width === null) return md;
+    next = `<img src="${src.trim()}" alt="${escAttr(alt ?? "")}" width="${width}">`;
+  } else {
+    let tag = whole.replace(/\s(width|height)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+    if (width !== null) tag = tag.replace(/\s*\/?>$/, (end) => ` width="${width}"${end.includes("/") ? " />" : ">"}`);
+    next = tag;
+  }
+  return md.slice(0, m.index!) + next + md.slice(m.index! + whole.length);
+}
