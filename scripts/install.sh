@@ -178,7 +178,8 @@ if ldd "$SRC" | grep -q 'not found'; then die "al binario le faltan bibliotecas:
 
 version="$(grep -m1 '"version"' "$ROOT/src-tauri/tauri.conf.json" | sed -E 's/.*"([0-9][^"]*)".*/\1/')"
 sha="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo nogit)"
-[[ -z "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ]] || sha="$sha-dirty"
+# "dirty" = cambió algo que entra en el binario (fixtures y docs no cuentan).
+[[ -z "$(git -C "$ROOT" status --porcelain -- . ':!fixtures' ':!docs' ':!*.md' 2>/dev/null)" ]] || sha="$sha-dirty"
 id="$(date +%Y%m%d-%H%M%S)-v$version-$sha"
 
 log "instalando $id"
