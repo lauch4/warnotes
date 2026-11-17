@@ -11,7 +11,7 @@ export function Welcome({ error, onAdd }: Props) {
       <div className="welcome-card">
         <h1>WarNotes</h1>
         <p>
-          Add a workspace: a folder that contains <code>notes/</code> and <code>attachments/</code>. You can add more later (Work, Personal…).
+          Choose a folder for your notes: an existing workspace, or any empty folder to start a new one (WarNotes creates <code>notes/</code> and <code>attachments/</code> inside it). You can add more later (Work, Personal…).
         </p>
         <p className="muted">WarNotes only writes a note when you change it. Custom order and empty folders are kept in <code>.warnotes/</code> inside that folder.</p>
         {error && <p className="warn">{error}</p>}

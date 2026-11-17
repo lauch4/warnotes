@@ -17,7 +17,7 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
 use vault::{Vault, VaultInfo};
 use workspace::{Config, Workspace};
@@ -489,12 +489,14 @@ async fn add_workspace(app: AppHandle) -> Result<Option<WorkspaceState>, String>
     let Some(picked) = app
         .dialog()
         .file()
-        .set_title("Add workspace: choose a folder that contains notes/")
+        .set_title("Add workspace: choose a folder (an existing workspace, or a new one)")
         .blocking_pick_folder()
     else {
         return Ok(None);
     };
-    let path = picked.into_path().map_err(|e| e.to_string())?;
+    let Some(path) = prepare_workspace_dir(&app, picked.into_path().map_err(|e| e.to_string())?)? else {
+        return Ok(None);
+    };
     open_vault(&app, &path)?;
     let state = app.state::<AppState>();
     let mut inner = state.0.lock().unwrap();
@@ -503,6 +505,48 @@ async fn add_workspace(app: AppHandle) -> Result<Option<WorkspaceState>, String>
     inner.config.active = Some(root);
     persist(&app, &inner)?;
     Ok(Some(workspace_state(&inner)))
+}
+
+/// Carpeta elegida como workspace -> carpeta a abrir.
+/// - Si elegiste la propia `notes/` de un workspace, se usa la de arriba.
+/// - Si no tiene `notes/`, se pregunta y se crean `notes/` y `attachments/` (nada más:
+///   no se mueve ni se toca ningún archivo que ya esté ahí). None = canceló.
+fn prepare_workspace_dir(app: &AppHandle, picked: PathBuf) -> Result<Option<PathBuf>, String> {
+    let mut path = picked;
+    if path.file_name().is_some_and(|n| n == "notes") && !path.join("notes").is_dir() {
+        if let Some(parent) = path.parent() {
+            path = parent.to_path_buf();
+        }
+    }
+    if path.join("notes").is_dir() {
+        return Ok(Some(path));
+    }
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
+    let loose = fs::read_dir(&path)
+        .map(|it| it.flatten().filter(|e| Vault::is_note_path(&e.path()) && e.path().is_file()).count())
+        .unwrap_or(0);
+    let mut msg = format!(
+        "“{name}” isn't a workspace yet.\n\nCreate a new workspace here? WarNotes will add two folders inside it: notes/ (your notes) and attachments/ (images and files)."
+    );
+    if loose > 0 {
+        msg.push_str(&format!(
+            "\n\nThe {loose} note file(s) already in this folder stay where they are and won't be shown: WarNotes reads notes from notes/."
+        ));
+    }
+    let create = app
+        .dialog()
+        .message(msg)
+        .title("New workspace")
+        .kind(MessageDialogKind::Info)
+        .buttons(MessageDialogButtons::OkCancelCustom("Create workspace".into(), "Cancel".into()))
+        .blocking_show();
+    if !create {
+        return Ok(None);
+    }
+    for sub in ["notes", "attachments"] {
+        fs::create_dir_all(path.join(sub)).map_err(|e| format!("{}: {e}", path.join(sub).display()))?;
+    }
+    Ok(Some(path))
 }
 
 #[tauri::command]

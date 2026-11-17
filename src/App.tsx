@@ -11,6 +11,8 @@ import { StatusBar } from "./components/StatusBar";
 import { ThemeCustomizer } from "./components/ThemeCustomizer";
 import { DEFAULT_CUSTOM, PALETTES, PALETTE_VARS, customVars, type CustomTheme } from "./lib/palettes";
 import { api, type AttachResult } from "./lib/api";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { TextSize, NOTE_FONT, UI_ZOOM, clampFont, clampZoom } from "./components/TextSize";
 import { sortNotes } from "./lib/sorting";
 import {
   TAGS_SECTION,
@@ -84,6 +86,15 @@ export default function App() {
   const [theme, setTheme] = usePersisted<ThemeChoice>("theme", "warnotes");
   const [custom, setCustom] = usePersisted<CustomTheme>("customTheme", DEFAULT_CUSTOM);
   const [customizing, setCustomizing] = useState(false);
+  // Tamaño del texto de las notas (px) y zoom de toda la interfaz (como Ctrl+= de Notable).
+  const [noteFont, setNoteFont] = usePersisted<number>("noteFont", NOTE_FONT.default);
+  const [uiZoom, setUiZoom] = usePersisted<number>("uiZoom", UI_ZOOM.default);
+  useEffect(() => {
+    document.documentElement.style.setProperty("--note-font-size", `${clampFont(noteFont)}px`);
+  }, [noteFont]);
+  useEffect(() => {
+    getCurrentWebview().setZoom(clampZoom(uiZoom)).catch(console.error);
+  }, [uiZoom]);
   // Tema = base (atributo data-theme) + colores del perfil Custom como variables en línea.
   // Las variables se guardan para que index.html las aplique antes del primer render.
   useEffect(() => {
@@ -447,6 +458,13 @@ export default function App() {
         if (e.shiftKey && e.code === "KeyL") return toggle("hideList");
         if (!e.shiftKey && e.code === "KeyF") return toggle("focus");
       }
+      // Zoom de la interfaz: Ctrl+= / Ctrl++ / Ctrl+- / Ctrl+0.
+      if (e.ctrlKey && !e.altKey && ["Equal", "NumpadAdd", "Minus", "NumpadSubtract", "Digit0", "Numpad0"].includes(e.code)) {
+        e.preventDefault();
+        if (e.code === "Digit0" || e.code === "Numpad0") setUiZoom(UI_ZOOM.default);
+        else setUiZoom((z) => clampZoom(z + (e.code === "Equal" || e.code === "NumpadAdd" ? UI_ZOOM.step : -UI_ZOOM.step)));
+        return;
+      }
       if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === "KeyN") {
         e.preventDefault();
         void newNote();
@@ -504,7 +522,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [rows, visible, current, currentKey, selection, goToTag, saveOrder, setNoteId, setLayout, newNote]);
+  }, [rows, visible, current, currentKey, selection, goToTag, saveOrder, setNoteId, setLayout, newNote, setUiZoom]);
 
   /** Buscador: escribir, ↑/↓ entre resultados, Enter abre el primero, Escape limpia. */
   const onQuery = (q: string) => {
@@ -696,6 +714,7 @@ export default function App() {
           onOpenNote={openNote}
           onOpenTag={goToTag}
           toolbarStart={toggles}
+          toolbarEnd={<TextSize noteFont={clampFont(noteFont)} uiZoom={clampZoom(uiZoom)} onNoteFont={setNoteFont} onUiZoom={setUiZoom} />}
           folderTree={tree}
           onToggleFolder={(path, on) => toggleNoteFolder(current, path, on)}
           onCreateFolder={(path) => createFolderFor(current, path)}

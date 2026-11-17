@@ -10,6 +10,8 @@
       // Tema antes del primer render (sin parpadeo). Mismo valor que guarda la app.
       try {
         var root = document.documentElement;
+        var noteFont = JSON.parse(localStorage.getItem("warnotes:noteFont") || "16");
+        if (typeof noteFont === "number") document.documentElement.style.setProperty("--note-font-size", Math.min(28, Math.max(12, noteFont)) + "px");
         var theme = JSON.parse(localStorage.getItem("warnotes:theme") || '"warnotes"');
         if (theme === "custom") {
           var custom = JSON.parse(localStorage.getItem("warnotes:customTheme") || "{}");

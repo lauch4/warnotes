@@ -44,6 +44,8 @@ interface Props {
   onOpenTag: (path: string) => void;
   /** Controles a la izquierda de la barra de la nota (mostrar/ocultar columnas). */
   toolbarStart?: ReactNode;
+  /** Controles antes de Export (tamaño de texto). */
+  toolbarEnd?: ReactNode;
   /** Árbol de carpetas del workspace, para el selector 📁. */
   folderTree: TagNode[];
   onToggleFolder: (path: string, on: boolean) => Promise<VaultInfo | null>;
@@ -623,6 +625,7 @@ export function NoteView(props: Props) {
         <span className="dates" title={`Created ${formatDate(note.created)}\nModified ${formatDate(note.modified)}`}>
           {formatDate(note.modified)}
         </span>
+        {props.toolbarEnd}
         <Menu
           className="export-menu"
           align="right"
