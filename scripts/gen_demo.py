@@ -232,6 +232,41 @@ def diagram(path: Path):
                     *draw, "-strip", str(path)], check=True)
 
 
+MEDIA = ROOT / "fixtures" / "demo-media"
+
+
+def media():
+    """Archivos para el GIF del README: un gráfico para arrastrar y una terminal para pegar."""
+    font = subprocess.run(["fc-match", "-f", "%{file}", "monospace"], capture_output=True, text=True).stdout
+    MEDIA.mkdir(parents=True, exist_ok=True)
+    # Gráfico tipo panel de monitoreo: CPU con un pico a las 22:03.
+    w, h, x0, y0, y1 = 900, 380, 60, 70, 330
+    vals = [18, 21, 19, 24, 22, 20, 23, 26, 22, 25, 24, 27, 25, 29, 31, 94, 97, 96, 92, 41, 30, 26, 24, 22, 23, 21, 22, 20]
+    step = (w - x0 - 30) / (len(vals) - 1)
+    pts = " ".join(f"{x0 + i * step:.0f},{y1 - v / 100 * (y1 - y0):.0f}" for i, v in enumerate(vals))
+    grid = []
+    for pct in (0, 25, 50, 75, 100):
+        y = y1 - pct / 100 * (y1 - y0)
+        grid += ["-stroke", "#262a31", "-draw", f"line {x0},{y:.0f} {w - 30},{y:.0f}",
+                 "-stroke", "none", "-fill", "#7d8590", "-draw", f"text 14,{y + 5:.0f} '{pct}%'"]
+    subprocess.run(["magick", "-size", f"{w}x{h}", "xc:#111217", "-font", font, "-pointsize", "15", *grid,
+                    "-fill", "#d9dde3", "-pointsize", "18", "-draw", "text 20,36 'CPU usage · web-01 · last 6h'",
+                    "-fill", "none", "-stroke", "#e0a526", "-strokewidth", "3", "-draw", f"polyline {pts}",
+                    "-stroke", "none", "-fill", "#d0503f", "-pointsize", "14",
+                    "-draw", f"text {x0 + 15 * step - 20:.0f},{y0 - 8} '22:03 deploy'",
+                    "-strip", str(MEDIA / "cpu-web-01.png")], check=True)
+    # Captura de terminal (la que se "pega").
+    lines = [("#9cb979", "$ dig +short app.example.com @192.0.2.53"),
+             ("#d0503f", ";; connection timed out; no servers could be reached"),
+             ("#9cb979", "$ dig +short app.example.com @198.51.100.53"),
+             ("#d9dde3", "192.0.2.80")]
+    draw = []
+    for i, (color, text) in enumerate(lines):
+        draw += ["-fill", color, "-draw", f"text 22,{50 + i * 32} '{text}'"]
+    subprocess.run(["magick", "-size", "760x190", "xc:#0b0d10", "-font", font, "-pointsize", "17", *draw,
+                    "-strip", str(MEDIA / "terminal-dig.png")], check=True)
+
+
 def main():
     if OUT.exists():
         shutil.rmtree(OUT)
@@ -240,6 +275,7 @@ def main():
     for n in NOTES:
         note(**n)
     diagram(OUT / "attachments" / "web-tier.png")
+    media()
     print(f"{len(NOTES)} notes -> {OUT}")
 
 

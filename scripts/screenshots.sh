@@ -6,17 +6,20 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Uso: scripts/screenshots.sh [--out DIR] [--help]
-  --out DIR   destino de los PNG (por defecto docs/screenshots)
-Genera: hero, search, folders, resize, themes (montaje), sin metadatos.
+Uso: scripts/screenshots.sh [--out DIR] [--gif-only] [--help]
+  --out DIR    destino (por defecto docs/screenshots)
+  --gif-only   solo el GIF de adjuntos (demo.gif)
+Genera: hero, search, folders, resize, themes (montaje) y demo.gif, sin metadatos.
 EOF
 }
 
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 OUT="$ROOT/docs/screenshots"
+GIF_ONLY=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --out) OUT="$(readlink -f "$2")"; shift 2 ;;
+    --gif-only) GIF_ONLY=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
   esac
@@ -72,6 +75,7 @@ set_theme() {
 shot() { W shot "$1"; }
 
 mkdir -p "$OUT"
+static_shots() {
 set_theme warnotes
 J "const f=[...document.querySelectorAll('.sidebar *')].filter(e=>e.children.length===0 && e.textContent.trim()==='Runbooks'); f.at(-1)?.click(); return 1" >/dev/null
 pause 1
@@ -102,7 +106,10 @@ shot resize
 W keys Escape
 
 log "temas"
-for t in dark light aero aero-dark og; do
+for t in war dark light aero aero-dark og custom; do
+  if [[ "$t" == custom ]]; then
+    J "localStorage.setItem('warnotes:customTheme', JSON.stringify({base:'dark', palette:'dracula', overrides:{}})); return 1" >/dev/null
+  fi
   set_theme "$t"
   open_note "Runbook: nginx 502"
   shot "theme-$t"
@@ -116,11 +123,23 @@ done
 cp "$SHOTS/hero.png" "$SHOTS/theme-warnotes.png"
 FONT="$(fc-match -f '%{file}' 'monospace:bold')"
 tiles=()
-for t in warnotes dark light aero aero-dark og; do
+for t in warnotes war dark light aero aero-dark og custom; do
+  case "$t" in
+    warnotes) label="DEFAULT" ;;
+    custom) label="CUSTOM  (DARK + DRACULA)" ;;
+    *) label="${t^^}" ;;
+  esac
   magick "$SHOTS/theme-$t.png" -resize 680x -background '#0d1014' -gravity north -splice 0x44 \
-    -font "$FONT" -pointsize 22 -fill '#d29922' -annotate +0+10 "${t^^}" "$WORK/tile-$t.png"
+    -font "$FONT" -pointsize 22 -fill '#d29922' -annotate +0+10 "$label" "$WORK/tile-$t.png"
   tiles+=( "$WORK/tile-$t.png" )
 done
-magick montage "${tiles[@]}" -tile 3x2 -geometry +10+10 -background '#0d1014' -strip "$OUT/themes.png"
-magick identify -format '%f %wx%h\n' "$OUT"/*.png >&2
+magick montage "${tiles[@]}" -tile 4x2 -geometry +10+10 -background '#0d1014' -strip "$OUT/themes.png"
+}
+
+if (( ! GIF_ONLY )); then static_shots; fi
+
+log "GIF: arrastrar, pegar, redimensionar"
+set_theme warnotes
+timeout 300 node "$ROOT/scripts/demo-gif.mjs" "$OUT/demo.gif"
+ls -la "$OUT" >&2
 log "listo"

@@ -68,5 +68,19 @@ export function setImageWidth(md: string, index: number, width: number | null): 
     if (width !== null) tag = tag.replace(/\s*\/?>$/, (end) => ` width="${width}"${end.includes("/") ? " />" : ">"}`);
     next = tag;
   }
-  return md.slice(0, m.index!) + next + md.slice(m.index! + whole.length);
+  let out = md.slice(0, m.index!) + next + md.slice(m.index! + whole.length);
+  // Un <img> solo en su línea, al principio de un bloque, abre un bloque HTML que se
+  // traga las líneas siguientes hasta una línea en blanco: se agrega esa línea en blanco.
+  const start = out.lastIndexOf("\n", m.index! - 1) + 1;
+  let end = out.indexOf("\n", m.index!);
+  if (end === -1) end = out.length;
+  const prevLine = out.slice(out.lastIndexOf("\n", Math.max(0, start - 2)) + 1, Math.max(0, start - 1));
+  const nextEnd = out.indexOf("\n", end + 1);
+  const nextLine = end >= out.length ? "" : out.slice(end + 1, nextEnd === -1 ? out.length : nextEnd);
+  const alone = out.slice(start, end).trim() === next;
+  const startsBlock = start === 0 || prevLine.trim() === "";
+  if (next.startsWith("<img") && alone && startsBlock && nextLine.trim() !== "") {
+    out = out.slice(0, end) + "\n" + out.slice(end);
+  }
+  return out;
 }

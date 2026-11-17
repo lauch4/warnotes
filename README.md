@@ -13,6 +13,15 @@
   <img src="docs/screenshots/hero.png" alt="WarNotes: a runbook open in the default theme">
 </p>
 
+## Contents
+
+- [Not another notes app](#not-another-notes-app)
+- [What it does](#what-it-does): [Search](#search-that-finds-what-you-meant) ·
+  [Folders](#folders-not-tag-soup) · [Images](#images-the-way-a-word-processor-does-it) ·
+  [Export](#export-the-way-your-team-works) · [Your files](#your-files-handled-with-care)
+- [The details](#the-details): [Typography](#typography-ibm-plex) · [Themes](#themes) · [Small things](#small-things)
+- [Status](#status) · [Install](#install) · [Build from source](#build-from-source) · [Tech](#tech) · [License](#license)
+
 ---
 
 ## Not another notes app
@@ -52,10 +61,15 @@ folders at once, folders can be empty, and notes can be dragged into a manual or
 
 ### Images, the way a word processor does it
 
-<img src="docs/screenshots/resize.png" alt="An image selected with resize handles and its width in pixels">
+<img src="docs/screenshots/demo.gif" alt="Dragging a graph onto a note, pasting a terminal screenshot with Ctrl+V and resizing an image by dragging its corner">
 
-Paste a screenshot or drag files onto a note. Click an image and drag a corner to resize it. The result is plain
-`<img width="520">` in the Markdown, so nothing proprietary ends up in your notes. Videos play inline.
+<sub>Recorded from the real app. The pointer and the dragged file are drawn on top.</sub>
+
+- **Drag a file** from your desktop onto the note, or **paste a screenshot** with `Ctrl+V`. WarNotes copies it next
+  to your notes (never overwriting another file) and writes the Markdown for you.
+- **Click an image and drag a corner** to resize it, like in a word processor. No HTML by hand: the result is a plain
+  `<img width="361">` in the Markdown, so nothing proprietary ends up in your notes.
+- **Videos** play inline, and the 📎 button lists every attachment of the note.
 
 ### Export the way your team works
 
@@ -94,11 +108,12 @@ Its lineage runs from mainframes to typewriters, which suits a tool that should 
 
 ### Themes
 
-<img src="docs/screenshots/themes.png" alt="The six themes side by side">
+<img src="docs/screenshots/themes.png" alt="The themes side by side">
 
 | Theme | Character |
 |---|---|
-| **WarNotes** (default) | Graphite and amber, uppercase monospaced labels, like an equipment panel |
+| **Default** | Graphite and amber, uppercase monospaced labels, like an equipment panel |
+| **War** | Desert camo: sand and khaki pages, olive drab, code blocks in dark green. A nod to the name |
 | **Dark** / **Light** | Neutral, for long reading sessions |
 | **Aero** / **Aero Dark** | Glossy blue, straight out of the late-2000s desktop |
 | **OG** | Orange on black, old school |
@@ -124,6 +139,20 @@ Gruvbox and Nord**. From there you can override each color role, with a live pre
 - [ ] Release packages
 - [ ] iPhone build
 
+## Install
+
+There are no packages yet (pre-1.0). On Linux, build and install it for your user, no root needed:
+
+```bash
+scripts/install.sh              # build the release and install it as a new version
+scripts/install.sh --rollback   # back to the previous version
+scripts/install.sh --list       # installed versions, * = active
+```
+
+Each version lives in `~/.local/opt/warnotes/releases/` and `current` points to the active one, so switching is
+atomic and the last three versions are kept. Your notes and settings are never touched. WarNotes shows up in the
+GNOME app menu with its icon.
+
 ## Build from source
 
 You need the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS (Rust, Node.js and the
@@ -131,7 +160,7 @@ WebKitGTK development packages on Linux).
 
 ```bash
 npm install
-npm run tauri dev        # development build: opens the sample workspace in fixtures/work
+npm run app:dev          # development build ("WarNotes Dev", its own settings): opens fixtures/work
 cd src-tauri && cargo test
 ```
 

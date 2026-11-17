@@ -284,9 +284,15 @@ export function NoteView(props: Props) {
       // Nunca arriba del título ni partiéndolo: el título define el nombre del archivo.
       const first = view.state.doc.line(1);
       if (/^#\s/.test(first.text) && pos <= first.to) pos = first.to;
-      const before = view.state.sliceDoc(Math.max(0, pos - 1), pos);
-      const insert = `${pos > 0 && before !== "\n" ? "\n\n" : ""}${text}\n`;
-      view.dispatch({ changes: { from: pos, insert }, selection: { anchor: pos + insert.length } });
+      // Siempre en su propio párrafo (línea en blanco antes y después): si no, al
+      // redimensionar, el <img> de una imagen se "comería" la línea de la siguiente.
+      const doc = view.state.doc;
+      const before = doc.sliceString(Math.max(0, pos - 2), pos);
+      const after = doc.sliceString(pos, pos + 2);
+      const prefix = pos === 0 || before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n";
+      const suffix = pos === doc.length ? "\n" : after.startsWith("\n\n") ? "" : after.startsWith("\n") ? "\n" : "\n\n";
+      const insert = `${prefix}${text}${suffix}`;
+      view.dispatch({ changes: { from: pos, insert }, selection: { anchor: pos + insert.length }, scrollIntoView: true });
       view.focus();
     } else {
       setBody(`${latest.current.replace(/\s*$/, "")}\n\n${text}\n`, false);
