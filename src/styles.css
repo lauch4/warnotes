@@ -1960,10 +1960,6 @@ body.resizing * {
   position: relative;
 }
 
-.markdown img {
-  cursor: pointer;
-}
-
 .markdown video {
   max-width: 100%;
   border-radius: var(--radius);
@@ -2099,4 +2095,56 @@ body.resizing-image * {
   color: var(--text-muted);
   font-size: 11.5px;
   line-height: 1.4;
+}
+
+/* Soltar archivos fuera de Edit Mode: aviso, no se adjunta nada. */
+.drop-overlay.blocked {
+  background: rgba(0, 0, 0, 0.35);
+  border-color: var(--text-muted);
+  color: var(--text-muted);
+}
+
+/* Botón Resize sobre la imagen con el mouse (un clic en la imagen no hace nada). */
+.img-tool {
+  position: absolute;
+  z-index: 3;
+  transform: translateX(-100%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 1px solid var(--btn-border);
+  border-radius: 2px;
+  background: var(--menu-bg);
+  color: var(--text);
+  font: 11px var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: var(--menu-shadow);
+}
+
+.img-tool:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.markdown img {
+  cursor: default;
+}
+
+.img-size .apply:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.img-size button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.img-size button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }

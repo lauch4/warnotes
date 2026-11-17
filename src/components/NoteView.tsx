@@ -14,6 +14,7 @@ import {
   Folder,
   Image as ImageIcon,
   Paperclip,
+  Scaling,
   Pencil,
   Pin,
   Plus,
@@ -116,10 +117,11 @@ export function NoteView(props: Props) {
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
   const [attOpen, setAttOpen] = useState(false);
   /** Archivos arrastrándose sobre la nota (overlay "Drop to attach"). */
-  const [dropping, setDropping] = useState(false);
+  const [dropping, setDropping] = useState<false | "ok" | "blocked">(false);
   /** Imagen elegida en la vista previa para redimensionar (índice entre las imágenes). */
   const [selImg, setSelImg] = useState<number | null>(null);
   const [selImgEl, setSelImgEl] = useState<HTMLImageElement | null>(null);
+  const [hoverImg, setHoverImg] = useState<HTMLImageElement | null>(null);
   const articleRef = useRef<HTMLElement>(null);
   const previewWrapRef = useRef<HTMLDivElement>(null);
   const editorView = useRef<EditorView | null>(null);
@@ -277,7 +279,25 @@ export function NoteView(props: Props) {
     void save();
   };
 
-  /** Inserta adjuntos: en el editor, donde se soltó o en el cursor; si no, al final de la nota. */
+  /**
+   * Cambia el texto de la nota. En Edit Mode va como una edición del editor (Ctrl+Z la
+   * deshace y el cursor no se mueve); fuera de Edit Mode se guarda directo.
+   */
+  const applyText = (next: string) => {
+    const view = editorView.current;
+    if (propsRef.current.editing && view) {
+      const cur = view.state.doc.toString();
+      let a = 0;
+      while (a < cur.length && a < next.length && cur[a] === next[a]) a++;
+      let b = 0;
+      while (b < cur.length - a && b < next.length - a && cur[cur.length - 1 - b] === next[next.length - 1 - b]) b++;
+      view.dispatch({ changes: { from: a, to: cur.length - b, insert: next.slice(a, next.length - b) } });
+    } else {
+      setBody(next, false);
+    }
+  };
+
+  /** Inserta adjuntos en el editor, donde se soltó o en el cursor. Solo en Edit Mode. */
   const insertSnippets = (snippets: string[], at?: { x: number; y: number }) => {
     const text = snippets.join("\n\n");
     const view = editorView.current;
@@ -296,12 +316,15 @@ export function NoteView(props: Props) {
       const insert = `${prefix}${text}${suffix}`;
       view.dispatch({ changes: { from: pos, insert }, selection: { anchor: pos + insert.length }, scrollIntoView: true });
       view.focus();
-    } else {
-      setBody(`${latest.current.replace(/\s*$/, "")}\n\n${text}\n`, false);
     }
   };
 
-  /** Copia/guarda adjuntos (primero guarda lo que estás escribiendo) y los inserta. */
+  const EDIT_FIRST = "Edit the note first (Ctrl+E): images and files are added in Edit mode.";
+
+  /**
+   * Copia/guarda adjuntos (primero guarda lo que estás escribiendo). En Edit Mode los inserta
+   * en el texto; fuera (solo "Add attachments…" del 📎) quedan en la lista de la nota.
+   */
   const attach = async (op: () => Promise<AttachResult | null>, at?: { x: number; y: number }) => {
     if (noteRef.current.metadataError) {
       propsRef.current.onError("This note's front matter is broken: fix it before adding attachments.");
@@ -313,7 +336,9 @@ export function NoteView(props: Props) {
       names = r?.names ?? [];
       return r?.vault ?? null;
     });
-    if (names.length) insertSnippets(names.map(attachmentSnippet), at);
+    if (!names.length) return;
+    if (propsRef.current.editing && editorView.current) insertSnippets(names.map(attachmentSnippet), at);
+    else propsRef.current.onNotice(`Added to this note's attachments: ${names.join(", ")}. To place them in the text, edit the note and use + in 📎.`);
   };
 
   const pasteFiles = (files: File[]) => {
@@ -351,11 +376,14 @@ export function NoteView(props: Props) {
         const y = p.position.y / dpr;
         const r = articleRef.current?.getBoundingClientRect();
         const over = !!r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+        const editing = propsRef.current.editing;
         if (p.type === "drop") {
           setDropping(false);
-          if (over && p.paths.length) void attach(() => propsRef.current.onImport(p.paths), { x, y });
+          if (!over || !p.paths.length) return;
+          if (editing) void attach(() => propsRef.current.onImport(p.paths), { x, y });
+          else propsRef.current.onNotice(EDIT_FIRST);
         } else {
-          setDropping(over);
+          setDropping(over ? (editing ? "ok" : "blocked") : false);
         }
       })
       .then((f) => (alive ? (unlisten = f) : f()));
@@ -366,16 +394,18 @@ export function NoteView(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Pegar una imagen en la vista previa (en el editor lo maneja el propio editor).
+  // Pegar una imagen: solo en Edit Mode. Si el foco está en el editor lo maneja el editor;
+  // si está en otro lado (p. ej. la vista previa del Split) va al cursor del editor.
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
-      if (propsRef.current.editing) return;
+      if (e.defaultPrevented) return;
       const el = document.activeElement;
-      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable)) return;
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return;
       const files = [...(e.clipboardData?.files ?? [])].filter((f) => /^(image|video)\//.test(f.type));
       if (!files.length) return;
       e.preventDefault();
-      pasteFiles(files);
+      if (propsRef.current.editing && editorView.current) pasteFiles(files);
+      else propsRef.current.onNotice(EDIT_FIRST);
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
@@ -407,8 +437,28 @@ export function NoteView(props: Props) {
   };
 
   const resizeImage = (index: number, width: number | null) => {
+    setSelImg(null);
     const next = setImageWidth(latest.current, index, width);
-    if (next !== latest.current) setBody(next, propsRef.current.editing);
+    if (next !== latest.current) applyText(next);
+  };
+
+  const imgIndex = (img: HTMLImageElement) =>
+    [...(previewWrapRef.current?.querySelectorAll(".preview img") ?? [])].indexOf(img);
+
+  /** Botón "Resize" sobre la imagen que tiene el mouse (un clic en la imagen no hace nada). */
+  const onPreviewOver = (e: MouseEvent<HTMLDivElement>) => {
+    const t = e.target as HTMLElement;
+    if (t instanceof HTMLImageElement && t.closest(".preview")) setHoverImg(t);
+    else if (!t.closest(".img-tool")) setHoverImg(null);
+  };
+
+  const onPreviewDouble = (e: MouseEvent<HTMLDivElement>) => {
+    const t = e.target as HTMLElement;
+    if (!(t instanceof HTMLImageElement) || note.metadataError) return;
+    e.preventDefault();
+    window.getSelection()?.removeAllRanges();
+    setHoverImg(null);
+    setSelImg(imgIndex(t));
   };
 
   const html = useMemo(
@@ -419,18 +469,13 @@ export function NoteView(props: Props) {
   // La imagen elegida se vuelve a buscar después de cada render (el HTML se reemplaza).
   useLayoutEffect(() => {
     hydrateMedia(previewWrapRef.current);
+    setHoverImg((h) => (h && h.isConnected ? h : null));
     const imgs = previewWrapRef.current?.querySelectorAll<HTMLImageElement>(".preview img");
     setSelImgEl(selImg === null ? null : (imgs?.[selImg] ?? null));
   }, [selImg, html]);
 
   const onPreviewClick = (e: MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
-    if (target instanceof HTMLImageElement && !note.metadataError) {
-      const imgs = [...(previewWrapRef.current?.querySelectorAll(".preview img") ?? [])];
-      setSelImg(imgs.indexOf(target));
-      return;
-    }
-    setSelImg(null);
     const a = target.closest("a");
     if (!a) return;
     e.preventDefault();
@@ -448,7 +493,11 @@ export function NoteView(props: Props) {
 
   return (
     <article className="mainbar" ref={articleRef}>
-      {dropping && <div className="drop-overlay">Drop to attach to “{note.title}”</div>}
+      {dropping && (
+        <div className={`drop-overlay ${dropping}`}>
+          {dropping === "ok" ? `Drop to attach to “${note.title}”` : "Edit the note first (Ctrl+E) to add files"}
+        </div>
+      )}
       <header className="toolbar note-toolbar">
         {toolbarStart}
         <Popover
@@ -489,13 +538,13 @@ export function NoteView(props: Props) {
               {note.attachments.length > 0 && <span className="btn-count">{note.attachments.length}</span>}
             </>
           }
-          title="Attachments: images, videos, files (drag them onto the note or paste an image)"
+          title="Attachments: images, videos, files (in Edit mode: drag them onto the note or paste an image)"
           disabled={locked}
         >
           <div className="att-panel">
             <div className="menu-header">Attachments</div>
             {note.attachments.length === 0 ? (
-              <p className="pick-empty">None yet. Drag files onto the note or paste an image.</p>
+              <p className="pick-empty">None yet. In Edit mode, drag files onto the note or paste an image (Ctrl+V).</p>
             ) : (
               <ul className="pick-list">
                 {note.attachments.map((name) => (
@@ -504,7 +553,8 @@ export function NoteView(props: Props) {
                     <span className="pick-name">{name}</span>
                     <button
                       className="pick-add"
-                      title="Insert into the note"
+                      title={editing ? "Insert into the note at the cursor" : "Edit the note to insert it into the text"}
+                      disabled={!editing}
                       onClick={(e) => {
                         e.stopPropagation();
                         insertSnippets([attachmentSnippet(name)]);
@@ -699,14 +749,37 @@ export function NoteView(props: Props) {
           )}
           {showPreview && (
             <div className="pane">
-              <div className="preview-wrap" ref={previewWrapRef}>
+              <div
+                className="preview-wrap"
+                ref={previewWrapRef}
+                onMouseOver={onPreviewOver}
+                onMouseLeave={() => setHoverImg(null)}
+                onDoubleClick={onPreviewDouble}
+              >
                 <div className="preview markdown" onClick={onPreviewClick} dangerouslySetInnerHTML={{ __html: html }} />
+                {hoverImg && selImg === null && !locked && previewWrapRef.current && (() => {
+                  const r = hoverImg.getBoundingClientRect();
+                  const c = previewWrapRef.current.getBoundingClientRect();
+                  return (
+                    <button
+                      className="img-tool"
+                      style={{ top: r.top - c.top + 8, left: r.right - c.left - 8 }}
+                      title="Resize this image (or double-click it). Nothing changes until you press Apply."
+                      onClick={() => {
+                        setSelImg(imgIndex(hoverImg));
+                        setHoverImg(null);
+                      }}
+                    >
+                      <Scaling size={13} /> Resize
+                    </button>
+                  );
+                })()}
                 {selImg !== null && selImgEl && previewWrapRef.current && (
                   <ImageResizer
                     container={previewWrapRef.current}
                     img={selImgEl}
-                    onCommit={(w) => resizeImage(selImg, w)}
-                    onClose={() => setSelImg(null)}
+                    onApply={(w) => resizeImage(selImg, w)}
+                    onCancel={() => setSelImg(null)}
                   />
                 )}
               </div>

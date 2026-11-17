@@ -1,19 +1,24 @@
-import { useEffect, useLayoutEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Check, X } from "lucide-react";
 
 interface Props {
   /** Contenedor posicionado (preview-wrap) dentro del que se dibuja el recuadro. */
   container: HTMLElement;
   img: HTMLImageElement;
-  /** Ancho final en px; null = tamaño original. */
-  onCommit: (width: number | null) => void;
-  onClose: () => void;
+  /** Guardar: ancho en px, o null = tamaño original. Solo con "Apply" o Enter. */
+  onApply: (width: number | null) => void;
+  /** Descartar (Cancel, Esc o clic afuera): la imagen vuelve a como estaba. */
+  onCancel: () => void;
 }
 
 type Corner = "nw" | "ne" | "sw" | "se";
 const MIN = 48;
 
-/** Recuadro con manijas para redimensionar una imagen de la vista previa (como en Word). */
-export function ImageResizer({ container, img, onCommit, onClose }: Props) {
+/**
+ * Recuadro con manijas para redimensionar una imagen de la vista previa (como en Word).
+ * Arrastrar solo cambia cómo se ve; la nota cambia recién con Apply.
+ */
+export function ImageResizer({ container, img, onApply, onCancel }: Props) {
   const measure = () => {
     const r = img.getBoundingClientRect();
     const c = container.getBoundingClientRect();
@@ -21,6 +26,19 @@ export function ImageResizer({ container, img, onCommit, onClose }: Props) {
   };
   const [rect, setRect] = useState(measure);
   const [dragging, setDragging] = useState(false);
+  /** undefined = sin cambios; number = ancho nuevo; null = tamaño original. */
+  const [pending, setPending] = useState<number | null | undefined>(undefined);
+  const box = useRef<HTMLDivElement>(null);
+  const original = useRef({ width: img.style.width, height: img.style.height });
+
+  const cancel = () => {
+    img.style.width = original.current.width;
+    img.style.height = original.current.height;
+    onCancel();
+  };
+  const apply = () => (pending === undefined ? onCancel() : onApply(pending));
+  const actions = useRef({ cancel, apply });
+  actions.current = { cancel, apply };
 
   useLayoutEffect(() => {
     setRect(measure());
@@ -31,11 +49,27 @@ export function ImageResizer({ container, img, onCommit, onClose }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [img, container]);
 
+  // Esc cancela, Enter aplica, clic fuera del recuadro cancela.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") actions.current.cancel();
+      else if (e.key === "Enter") {
+        e.preventDefault();
+        actions.current.apply();
+      }
+    };
+    const onDown = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) actions.current.cancel();
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+    window.addEventListener("pointerdown", onDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onDown, true);
+      // Si el arrastre se cortó sin soltar el mouse, no dejar el cursor "trabado".
+      document.body.classList.remove("resizing-image");
+    };
+  }, []);
 
   const start = (corner: Corner) => (e: ReactPointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -56,29 +90,47 @@ export function ImageResizer({ container, img, onCommit, onClose }: Props) {
       setRect(measure());
     };
     const up = () => {
+      if (!document.body.classList.contains("resizing-image")) return;
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", up);
       document.body.classList.remove("resizing-image");
       setDragging(false);
-      onCommit(Math.round(width));
+      setPending(Math.round(width));
     };
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", up);
     el.addEventListener("pointercancel", up);
+    el.addEventListener("lostpointercapture", up, { once: true });
+  };
+
+  const originalSize = () => {
+    img.style.width = "auto";
+    img.style.height = "auto";
+    setPending(null);
+    setRect(measure());
   };
 
   return (
     <div
+      ref={box}
       className={`img-resizer${dragging ? " dragging" : ""}`}
       style={{ top: rect.top, left: rect.left, width: rect.width, height: rect.height }}
     >
       <div className="img-size">
         <span>{Math.round(rect.width)} px</span>
         {!dragging && (
-          <button onClick={() => onCommit(null)} title="Back to the image's own size">
-            Original size
-          </button>
+          <>
+            <button onClick={originalSize} title="Back to the image's own size">
+              Original size
+            </button>
+            <button className="apply" onClick={apply} disabled={pending === undefined} title="Save this size in the note (Enter)">
+              <Check size={12} /> Apply
+            </button>
+            <button onClick={cancel} title="Discard (Esc)">
+              <X size={12} /> Cancel
+            </button>
+          </>
         )}
       </div>
       {(["nw", "ne", "sw", "se"] as Corner[]).map((c) => (

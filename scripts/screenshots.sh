@@ -9,7 +9,7 @@ usage() {
 Uso: scripts/screenshots.sh [--out DIR] [--gif-only] [--help]
   --out DIR    destino (por defecto docs/screenshots)
   --gif-only   solo el GIF de adjuntos (demo.gif)
-Genera: hero, search, folders, resize, themes (montaje) y demo.gif, sin metadatos.
+Genera: hero, search, folders, themes (montaje) y demo.gif, sin metadatos.
 EOF
 }
 
@@ -98,13 +98,6 @@ pause 1
 shot folders
 W keys Escape
 
-log "redimensionar imagen"
-open_note "Runbook: nginx 502"
-W click '.preview img'
-pause 1
-shot resize
-W keys Escape
-
 log "temas"
 for t in war dark light aero aero-dark og custom; do
   if [[ "$t" == custom ]]; then
@@ -117,7 +110,7 @@ done
 
 log "copiando a $OUT"
 SHOTS="$WD_DIR/shots"
-for n in hero search folders resize; do
+for n in hero search folders; do
   magick "$SHOTS/$n.png" -strip "$OUT/$n.png"
 done
 cp "$SHOTS/hero.png" "$SHOTS/theme-warnotes.png"

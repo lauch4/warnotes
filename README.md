@@ -65,9 +65,11 @@ folders at once, folders can be empty, and notes can be dragged into a manual or
 
 <sub>Recorded from the real app. The pointer and the dragged file are drawn on top.</sub>
 
-- **Drag a file** from your desktop onto the note, or **paste a screenshot** with `Ctrl+V`. WarNotes copies it next
-  to your notes (never overwriting another file) and writes the Markdown for you.
-- **Click an image and drag a corner** to resize it, like in a word processor. No HTML by hand: the result is a plain
+- In Edit mode, **drag a file** from your desktop onto the note or **paste a screenshot** with `Ctrl+V`. WarNotes copies
+  it next to your notes (never overwriting another file) and writes the Markdown for you. Outside Edit mode nothing
+  is added: your text only changes when you're editing it.
+- **Resize with the mouse**: hover an image and press **Resize** (or double-click it), drag a corner, then **Apply**.
+  Nothing changes until you apply, and in Edit mode `Ctrl+Z` undoes it. No HTML by hand: the result is a plain
   `<img width="361">` in the Markdown, so nothing proprietary ends up in your notes.
 - **Videos** play inline, and the 📎 button lists every attachment of the note.
 

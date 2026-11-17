@@ -152,17 +152,24 @@ try {
   frame(base4, 1500, { caption: cap2 });
 
   // ---- 3. Redimensionar con el mouse ----
-  const cap3 = "3/3   DRAG A CORNER TO RESIZE  ·  NO HTML BY HAND";
+  const cap3 = "3/3   RESIZE  ›  DRAG A CORNER  ›  APPLY  ·  NO HTML BY HAND";
   const imgCss = '.preview img[src*="cpu-web-01"]';
+  const rectOf = (css) => js(`const r=document.querySelector(arguments[0]).getBoundingClientRect(); return {x:r.x+r.width/2, y:r.y+r.height/2}`, css);
   await js(`document.querySelector(arguments[0]).scrollIntoView({block:'center'}); return 1`, imgCss);
   await sleep(300);
-  await click(imgCss);
-  await sleep(400);
-  const rectOf = (css) => js(`const r=document.querySelector(arguments[0]).getBoundingClientRect(); return {x:r.x+r.width/2, y:r.y+r.height/2}`, css);
-  let h = await rectOf(".img-resizer .handle.se");
+  // Pasar el mouse por la imagen muestra el botón Resize (un clic en la imagen no hace nada).
   const imgC = await rectOf(imgCss);
+  await pointer([{ type: "pointerMove", duration: 0, x: Math.round(imgC.x), y: Math.round(imgC.y) }]);
+  await sleep(350);
+  const btn = await rectOf(".img-tool");
+  const baseHover = await shot();
+  for (let i = 0; i <= 5; i++) frame(baseHover, i === 0 ? 700 : 60, { at: lerp(imgC, btn, i / 5), caption: cap3 });
+  frame(baseHover, 400, { at: btn, caption: cap3 });
+  await click(".img-tool");
+  await sleep(400);
+  let h = await rectOf(".img-resizer .handle.se");
   const base5 = await shot();
-  for (let i = 0; i <= 5; i++) frame(base5, i === 0 ? 500 : 60, { at: lerp(imgC, h, i / 5), caption: cap3 });
+  for (let i = 0; i <= 5; i++) frame(base5, i === 0 ? 500 : 60, { at: lerp(btn, h, i / 5), caption: cap3 });
   frame(base5, 300, { at: h, caption: cap3 });
   await pointer([
     { type: "pointerMove", duration: 0, x: Math.round(h.x), y: Math.round(h.y) },
@@ -176,6 +183,13 @@ try {
   }
   await pointer([{ type: "pointerUp", button: 0 }]);
   await wd("DELETE", "/actions");
+  await sleep(300);
+  // Nada cambia en la nota hasta Apply.
+  const ap = await rectOf(".img-size .apply");
+  const base7 = await shot();
+  for (let i = 0; i <= 4; i++) frame(base7, i === 0 ? 500 : 60, { at: lerp(h, ap, i / 4), caption: cap3 });
+  frame(base7, 400, { at: ap, caption: cap3 });
+  await click(".img-size .apply");
   await sleep(1000);
   // El editor muestra el <img … width> que escribió la app.
   const line = await js(`const l=[...document.querySelectorAll('.cm-line')].find(e=>e.textContent.includes('<img') && e.textContent.includes('cpu-web-01'));
@@ -185,7 +199,7 @@ try {
   const box = await js(`const l=[...document.querySelectorAll('.cm-line')].find(e=>e.textContent.includes('<img') && e.textContent.includes('cpu-web-01'));
     if(!l) return null; const r=l.getBoundingClientRect(); return {x:r.x, y:r.y, w:Math.min(r.width, 600), h:r.height}`);
   const base6 = await shot();
-  frame(base6, 600, { at: h, caption: cap3 });
+  frame(base6, 600, { at: ap, caption: cap3 });
   frame(base6, 3200, { box: box ?? line ?? undefined, caption: cap3 });
   await click("button[title^=\"Save and close\"]").catch(() => {});
 
