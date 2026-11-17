@@ -546,6 +546,11 @@ fn remove_workspace(app: AppHandle, path: PathBuf) -> Result<WorkspaceState, Str
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // La versión de desarrollo es otra app para GNOME (otro ícono en el dock, "WarNotes Dev"):
+    // el app_id de Wayland sale del nombre del programa. Ver tauri.dev.conf.json y scripts/install.sh.
+    #[cfg(all(target_os = "linux", debug_assertions))]
+    gtk::glib::set_prgname(Some("warnotes-dev"));
+
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())

@@ -118,44 +118,129 @@
   --syn-code: #d9a21b;
 }
 
-/* Detalles de consola, solo en el tema WarNotes. */
-:root[data-theme="warnotes"] .row.selected,
-:root[data-theme="warnotes"] .note-list li.selected,
-:root[data-theme="warnotes"] .result-row.selected,
-:root[data-theme="warnotes"] .footer-trash.selected {
+/* Detalles de consola: tema Default (warnotes) y War. */
+:root:is([data-theme="warnotes"], [data-theme="war"]) .row.selected,
+:root:is([data-theme="warnotes"], [data-theme="war"]) .note-list li.selected,
+:root:is([data-theme="warnotes"], [data-theme="war"]) .result-row.selected,
+:root:is([data-theme="warnotes"], [data-theme="war"]) .footer-trash.selected {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
-:root[data-theme="warnotes"] .btn-label,
-:root[data-theme="warnotes"] .toolbar .dates,
-:root[data-theme="warnotes"] .save-state,
-:root[data-theme="warnotes"] .ws-name,
-:root[data-theme="warnotes"] .menu-header,
-:root[data-theme="warnotes"] .results-head,
-:root[data-theme="warnotes"] .folder-label {
+:root:is([data-theme="warnotes"], [data-theme="war"]) .btn-label,
+:root:is([data-theme="warnotes"], [data-theme="war"]) .toolbar .dates,
+:root:is([data-theme="warnotes"], [data-theme="war"]) .save-state,
+:root:is([data-theme="warnotes"], [data-theme="war"]) .ws-name,
+:root:is([data-theme="warnotes"], [data-theme="war"]) .menu-header,
+:root:is([data-theme="warnotes"], [data-theme="war"]) .results-head,
+:root:is([data-theme="warnotes"], [data-theme="war"]) .folder-label {
   font-family: var(--font-mono);
   font-size: 11px;
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 
-:root[data-theme="warnotes"] .markdown pre {
+:root:is([data-theme="warnotes"], [data-theme="war"]) .markdown pre {
   border-left: 3px solid var(--accent);
 }
 
-:root[data-theme="warnotes"] .markdown h1 {
+:root:is([data-theme="warnotes"], [data-theme="war"]) .markdown h1 {
   letter-spacing: -0.01em;
 }
 
-:root[data-theme="warnotes"] .tb.active {
+:root:is([data-theme="warnotes"], [data-theme="war"]) .tb.active {
   color: var(--accent);
   box-shadow: inset 0 -2px 0 var(--accent);
 }
 
-:root[data-theme="warnotes"] .search-box input::placeholder {
+:root:is([data-theme="warnotes"], [data-theme="war"]) .search-box input::placeholder {
   font-family: var(--font-mono);
   font-size: 11.5px;
   letter-spacing: 0.04em;
+}
+
+/* ---------- War: camuflaje desértico. Arena y caqui, verde oliva, código en verde oscuro. ---------- */
+:root[data-theme="war"] {
+  color-scheme: light;
+  --font-ui: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+  --font-size: 13px;
+  --radius: 2px;
+
+  --sidebar-bg: #c4b388;
+  --list-bg: #d3c49c;
+  --main-bg: #e2d6b5;
+  --surface: #d9cca7;
+  --input-bg: #ece3c9;
+  --hover-bg: rgba(75, 83, 32, 0.12);
+  --selected-bg: #4b5320;
+  --selected-fg: #efe6c8;
+  --selected-border: transparent;
+  --border: #b0a074;
+  --separator: rgba(60, 50, 20, 0.1);
+  --text: #2c3122;
+  --text-muted: #6b6849;
+  --heading: #1f2614;
+
+  /* Verde oliva (olive drab), coyote, óxido. */
+  --accent: #4b5320;
+  --accent-soft: rgba(75, 83, 32, 0.2);
+  --link: #2f5a4c;
+  --folder: #56662a;
+  --pin: #963a24;
+  --fav: #9a6a17;
+  --warn: #963a24;
+  --ok: #4b6b2a;
+
+  --toolbar-bg: #cbbb91;
+  --toolbar-border: #b0a074;
+  --btn-bg: #d9cca5;
+  --btn-hover-bg: #e3d8b8;
+  --btn-pressed-bg: #c0af83;
+  --btn-toggled-bg: #cfc095;
+  --btn-border: #a4946a;
+  --btn-shadow: none;
+  --btn-fg: #2c3122;
+
+  --menu-bg: #e4d9ba;
+  --menu-shadow: 0 8px 22px rgba(40, 35, 15, 0.35);
+  --code-bg: #283020;
+  --mark-bg: rgba(154, 106, 23, 0.35);
+  --scroll-thumb: #a4946a;
+
+  --syn-keyword: #dcb766;
+  --syn-string: #a9c27f;
+  --syn-number: #d8955f;
+  --syn-func: #c8d6a0;
+  --syn-type: #e2cb8f;
+  --syn-code: #e0cf9d;
+}
+
+/* Bloques de código oscuros sobre la página de arena. */
+:root[data-theme="war"] .markdown pre {
+  color: #e2d6b5;
+  border-color: #1d2416;
+}
+
+:root[data-theme="war"] .markdown pre .hljs-comment,
+:root[data-theme="war"] .markdown pre .hljs-quote,
+:root[data-theme="war"] .markdown pre .hljs-meta {
+  color: #939072;
+}
+
+:root[data-theme="war"] .markdown :not(pre) > code {
+  background: rgba(75, 83, 32, 0.15);
+  color: #2c3122;
+}
+
+:root[data-theme="war"] .markdown pre {
+  border-left-color: #9a6a17;
+}
+
+:root[data-theme="war"] .row.selected,
+:root[data-theme="war"] .note-list li.selected,
+:root[data-theme="war"] .result-row.selected,
+:root[data-theme="war"] .footer-trash.selected {
+  box-shadow: inset 3px 0 0 #c9a45a;
 }
 
 /* ---------- Light ---------- */
@@ -1966,4 +2051,15 @@ body.resizing-image * {
 .btn-count {
   font: 11px var(--font-mono);
   color: var(--text-muted);
+}
+
+/* War: barra de estado en verde oscuro, como una placa de equipo. */
+:root[data-theme="war"] .statusbar {
+  background: #2b331f;
+  border-top-color: #1d2416;
+  color: #c9bb92;
+}
+
+:root[data-theme="war"] .statusbar .sb-item {
+  border-right-color: #424c30;
 }

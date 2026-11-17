@@ -69,13 +69,14 @@ export interface SearchHit {
 }
 
 /** Temas: dark/light (sobrios, como Notable), aero (Windows 7/Vista), og (XP Zune: negro y naranja). */
-export type Theme = "warnotes" | "dark" | "light" | "aero" | "aero-dark" | "og";
+export type Theme = "warnotes" | "war" | "dark" | "light" | "aero" | "aero-dark" | "og";
 
 /** Lo que se elige en el menú: un tema fijo o el perfil Custom (base + paleta). */
 export type ThemeChoice = Theme | "custom";
 
 export const THEMES: { id: Theme; label: string }[] = [
-  { id: "warnotes", label: "WarNotes" },
+  { id: "warnotes", label: "Default" },
+  { id: "war", label: "War" },
   { id: "dark", label: "Dark" },
   { id: "light", label: "Light" },
   { id: "aero", label: "Aero" },
