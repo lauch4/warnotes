@@ -108,6 +108,11 @@ app, so nothing is downloaded from the internet.
 
 Its lineage runs from mainframes to typewriters, which suits a tool that should feel like equipment.
 
+Prefer something else? **Customize → Fonts** lets you pick the text and the code font separately, each card written
+in its own face. Also bundled: **B612** and **B612 Mono**, commissioned by Airbus for cockpit displays
+([polarsys/b612](https://github.com/polarsys/b612)), **Inter**, **Atkinson Hyperlegible** (sans and mono),
+**JetBrains Mono**, or your system font.
+
 ### Themes
 
 <img src="docs/screenshots/themes.png" alt="The themes side by side">
@@ -119,7 +124,7 @@ Its lineage runs from mainframes to typewriters, which suits a tool that should 
 | **Dark** / **Light** | Neutral, for long reading sessions |
 | **Aero** / **Aero Dark** | Glossy blue, straight out of the late-2000s desktop |
 | **OG** | Orange on black, old school |
-| **Custom** | Pick a base, a terminal palette and override any color |
+| **Custom** | Pick a base, a terminal palette and fonts, and override any color |
 
 The custom profile starts from real terminal palettes: **xterm, Tango, Linux console, Solarized, Pastel, Dracula,
 Gruvbox and Nord**. From there you can override each color role, with a live preview.

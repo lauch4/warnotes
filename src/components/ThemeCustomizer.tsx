@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { RotateCcw, X } from "lucide-react";
 import { PALETTES, ROLES, swatches, type CustomTheme, type RoleId } from "../lib/palettes";
 import { THEMES } from "../lib/types";
+import { CODE_FONTS, TEXT_FONTS, type FontChoice } from "../lib/fonts";
 
 interface Props {
   value: CustomTheme;
@@ -13,6 +14,43 @@ interface Props {
 function currentColor(css: string): string {
   const v = getComputedStyle(document.documentElement).getPropertyValue(css).trim();
   return /^#[0-9a-f]{6}$/i.test(v) ? v : /^#[0-9a-f]{3}$/i.test(v) ? `#${[...v.slice(1)].map((c) => c + c).join("")}` : "#888888";
+}
+
+const SAMPLE = "Il1 O0 rn m";
+
+interface FontPickerProps {
+  title: string;
+  fonts: FontChoice[];
+  value: string | undefined;
+  onPick: (id: string) => void;
+}
+
+/** Tarjetas de fuentes, cada una escrita en su propia fuente. */
+function FontPicker({ title, fonts, value, onPick }: FontPickerProps) {
+  return (
+    <>
+      <h5>{title}</h5>
+      <div className="palette-grid">
+        <button className={`palette-card${!value ? " selected" : ""}`} onClick={() => onPick("")}>
+          <span className="pc-name">Base font</span>
+          <span className="pc-hint">The base look's own font</span>
+        </button>
+        {fonts.map((f) => (
+          <button
+            key={f.id}
+            className={`palette-card${value === f.id ? " selected" : ""}`}
+            onClick={() => onPick(f.id)}
+            title={f.hint}
+            style={{ fontFamily: f.family }}
+          >
+            <span className="pc-name">{f.label}</span>
+            <span className="pc-sample">{SAMPLE}</span>
+            <span className="pc-hint">{f.hint}</span>
+          </button>
+        ))}
+      </div>
+    </>
+  );
 }
 
 /** Perfil Custom: base (estructura y degradados) + paleta de terminal + ajustes finos. Se ve en vivo. */
@@ -50,7 +88,7 @@ export function ThemeCustomizer({ value, onChange, onClose }: Props) {
 
         <section>
           <h4>Base look</h4>
-          <p className="muted">Surfaces, gradients and fonts.</p>
+          <p className="muted">Surfaces, gradients and default fonts.</p>
           <div className="seg">
             {THEMES.map((t) => (
               <button
@@ -62,6 +100,23 @@ export function ThemeCustomizer({ value, onChange, onClose }: Props) {
               </button>
             ))}
           </div>
+        </section>
+
+        <section>
+          <h4>Fonts</h4>
+          <p className="muted">Bundled with WarNotes: they look the same on any machine, offline.</p>
+          <FontPicker
+            title="Text: notes and interface"
+            fonts={TEXT_FONTS}
+            value={value.fontText}
+            onPick={(id) => onChange({ ...value, fontText: id })}
+          />
+          <FontPicker
+            title="Code: editor, code blocks and labels"
+            fonts={CODE_FONTS}
+            value={value.fontCode}
+            onPick={(id) => onChange({ ...value, fontCode: id })}
+          />
         </section>
 
         <section>
@@ -118,7 +173,7 @@ export function ThemeCustomizer({ value, onChange, onClose }: Props) {
         </section>
 
         <footer className="modal-foot">
-          <button className="tb labeled" onClick={() => onChange({ base: value.base, palette: "", overrides: {} })}>
+          <button className="tb labeled" onClick={() => onChange({ ...value, palette: "", overrides: {} })}>
             <RotateCcw size={15} />
             <span className="btn-label keep">Reset colors</span>
           </button>

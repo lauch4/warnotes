@@ -10,6 +10,7 @@ import { SearchResults } from "./components/SearchResults";
 import { StatusBar } from "./components/StatusBar";
 import { ThemeCustomizer } from "./components/ThemeCustomizer";
 import { DEFAULT_CUSTOM, PALETTES, PALETTE_VARS, customVars, type CustomTheme } from "./lib/palettes";
+import { TEXT_FONTS, findFont } from "./lib/fonts";
 import { api, type AttachResult } from "./lib/api";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { TextSize, NOTE_FONT, UI_ZOOM, clampFont, clampZoom } from "./components/TextSize";
@@ -112,6 +113,7 @@ export default function App() {
   const customLabel = [
     THEMES.find((t) => t.id === custom.base)?.label ?? custom.base,
     PALETTES.find((p) => p.id === custom.palette)?.label,
+    findFont(TEXT_FONTS, custom.fontText)?.label,
     Object.keys(custom.overrides).length ? "tweaks" : undefined,
   ]
     .filter(Boolean)

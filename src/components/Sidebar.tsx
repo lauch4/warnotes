@@ -200,7 +200,7 @@ export function Sidebar(props: Props) {
               onSelect: () => props.onTheme("custom"),
             },
             { kind: "separator" },
-            { kind: "item", label: "Customize…", title: "Base look + terminal-style color palette", onSelect: props.onCustomize },
+            { kind: "item", label: "Customize…", title: "Base look, color palette and fonts", onSelect: props.onCustomize },
           ]}
           button={
             <>
