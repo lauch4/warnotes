@@ -2,7 +2,9 @@
 name = "warnotes"
 version = "0.1.0"
 description = "WarNotes: markdown notes for critical procedures"
-authors = ["you"]
+authors = ["lauch4"]
+license = "GPL-3.0-or-later"
+repository = "https://github.com/lauch4/warnotes"
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

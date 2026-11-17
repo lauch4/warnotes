@@ -180,4 +180,7 @@ Internals, design decisions and the roadmap are in [`docs.md`](docs.md) (in Span
 
 ## License
 
-Not chosen yet. It will be an open-source license, decided before the 1.0 public release.
+[GNU General Public License v3.0 or later](LICENSE). You can use, study, change and share WarNotes;
+any modified version you distribute must stay under the same license, so it can never be closed.
+
+Bundled fonts (IBM Plex, B612, Inter, Atkinson Hyperlegible, JetBrains Mono) are under the SIL Open Font License 1.1.

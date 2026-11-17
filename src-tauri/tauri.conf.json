@@ -29,7 +29,19 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": [
+      "deb",
+      "rpm",
+      "appimage"
+    ],
+    "publisher": "lauch4",
+    "copyright": "Copyright (C) 2026 lauch4",
+    "license": "GPL-3.0-or-later",
+    "licenseFile": "../LICENSE",
+    "homepage": "https://github.com/lauch4/warnotes",
+    "category": "Productivity",
+    "shortDescription": "Markdown notes for critical procedures",
+    "longDescription": "WarNotes is a desktop notes app for runbooks, procedures and personal notes. Plain markdown files with YAML front matter, folders from nested tags, full-text search, themes and HTML/PDF export.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
