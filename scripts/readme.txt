@@ -1,4 +1,4 @@
-Versión de uso diario:  scripts/install.sh      (--rollback vuelve atrás, --list lista)
+Versión de uso diario:  scripts/install.sh      (--rollback, --list, --uninstall)
 Desarrollo:             scripts/install.sh --dev-entry   (una vez; menú GNOME → WarNotes Dev)
                         scripts/dev-launch.sh            (si ya está abierta, no hace nada)
 

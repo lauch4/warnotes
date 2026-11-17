@@ -30,6 +30,8 @@ Acciones:
   --rollback    vuelve a la versión instalada anterior
   --list        lista las versiones instaladas (* = la actual)
   --dev-entry   (re)crea el lanzador "WarNotes Dev" del menú de GNOME
+  --uninstall   saca todo lo que instala este script (versiones, symlinks, lanzadores,
+                íconos). NO toca tus notas ni la config/tema de la app.
 
 Opciones:
   --no-build    instala el binario ya compilado (src-tauri/target/release/warnotes)
@@ -51,6 +53,7 @@ while [[ $# -gt 0 ]]; do
     --rollback) ACTION=rollback ;;
     --list) ACTION=list ;;
     --dev-entry) ACTION=dev-entry ;;
+    --uninstall) ACTION=uninstall ;;
     --no-build) BUILD=0 ;;
     --keep) [[ "${2:-}" =~ ^[1-9][0-9]*$ ]] || { usage >&2; exit 2; }; KEEP="$2"; shift ;;
     --dry-run) DRY=1 ;;
@@ -114,6 +117,22 @@ install_icons() {
 }
 
 case "$ACTION" in
+  uninstall)
+    targets=("$BASE" "$BIN" "$APPS/warnotes.desktop" "$APPS/warnotes-dev.desktop")
+    for s in 32 64 128 256 512; do
+      targets+=("$ICONS/${s}x${s}/apps/warnotes.png" "$ICONS/${s}x${s}/apps/warnotes-dev.png")
+    done
+    for t in "${targets[@]}"; do
+      if [[ -e "$t" || -L "$t" ]]; then
+        (( DRY )) || log "borrando ${t/#$HOME/\~}"
+        run rm -rf -- "$t"
+      fi
+    done
+    command -v gtk-update-icon-cache >/dev/null && run gtk-update-icon-cache -f -t "$ICONS" >/dev/null 2>&1 || true
+    command -v update-desktop-database >/dev/null && run update-desktop-database "$APPS" 2>/dev/null || true
+    log "quedan (a propósito): tus notas, ~/.config/app.warnotes* y ~/.local/share/app.warnotes* (config y tema)"
+    exit 0
+    ;;
   list)
     cur="$(current_id)"
     while read -r id; do
