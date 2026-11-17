@@ -27,7 +27,7 @@ async function call(method, path, body) {
 }
 
 const sid = () => readFileSync(SESSION, "utf8").trim();
-const KEYS = { ctrl: "", shift: "", alt: "", Escape: "", Enter: "", ArrowDown: "", ArrowUp: "", ArrowLeft: "", ArrowRight: "", Backspace: "", Tab: "", Home: "", End: "" };
+const KEYS = { ctrl: "", shift: "", alt: "", Escape: "", Enter: "", ArrowDown: "", ArrowUp: "", ArrowLeft: "", ArrowRight: "", Backspace: "", Tab: "", Home: "", End: "", F1: "\uE031" };
 
 const [cmd, ...args] = process.argv.slice(2);
 switch (cmd) {

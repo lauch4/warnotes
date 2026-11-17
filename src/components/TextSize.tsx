@@ -15,7 +15,7 @@ interface Props {
   onUiZoom: (zoom: number) => void;
 }
 
-interface RowProps {
+export interface RowProps {
   label: string;
   value: string;
   onLess: () => void;
@@ -26,7 +26,7 @@ interface RowProps {
   isDefault: boolean;
 }
 
-function Row({ label, value, onLess, onMore, onReset, canLess, canMore, isDefault }: RowProps) {
+export function SizeRow({ label, value, onLess, onMore, onReset, canLess, canMore, isDefault }: RowProps) {
   return (
     <div className="ts-row">
       <span className="ts-label">{label}</span>
@@ -57,7 +57,7 @@ export function TextSize({ noteFont, uiZoom, onNoteFont, onUiZoom }: Props) {
     >
       <div className="ts-panel">
         <div className="menu-header">Text size</div>
-        <Row
+        <SizeRow
           label="Notes"
           value={`${noteFont} px`}
           onLess={() => onNoteFont(clampFont(noteFont - 1))}
@@ -67,7 +67,7 @@ export function TextSize({ noteFont, uiZoom, onNoteFont, onUiZoom }: Props) {
           canMore={noteFont < NOTE_FONT.max}
           isDefault={noteFont === NOTE_FONT.default}
         />
-        <Row
+        <SizeRow
           label="Interface"
           value={`${Math.round(uiZoom * 100)} %`}
           onLess={() => onUiZoom(clampZoom(uiZoom - UI_ZOOM.step))}

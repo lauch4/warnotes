@@ -56,6 +56,9 @@ interface Props {
   onNewNote: () => void;
   /** Botón de carpeta nueva: se crea dentro de la carpeta que estás viendo. */
   newFolderParent: string | null;
+  /** El popover de carpeta nueva lo abre también el menú File → New Folder. */
+  newFolderOpen: boolean;
+  onNewFolderOpen: (open: boolean) => void;
   onNewFolder: (name: string) => Promise<boolean>;
   query: string;
   onQuery: (q: string) => void;
@@ -171,11 +174,12 @@ interface NewFolderProps {
   /** Dónde se crea ("Linux › Storage"); null = arriba de todo. */
   parent: string | null;
   onCreate: (name: string) => Promise<boolean>;
+  open: boolean;
+  setOpen: (open: boolean) => void;
 }
 
 /** Botón "carpeta nueva": la crea dentro de la carpeta que estás viendo (vacía hasta que muevas notas). */
-function NewFolder({ parent, onCreate }: NewFolderProps) {
-  const [open, setOpen] = useState(false);
+function NewFolder({ parent, onCreate, open, setOpen }: NewFolderProps) {
   const [name, setName] = useState("");
   const where = parent ? parent.split("/").join(" › ") : "the top level";
   const submit = async () => {
@@ -328,7 +332,12 @@ export function NoteList(props: Props) {
         <button className="tb new-note" title={`New note in ${props.hereLabel} (Ctrl+N)`} onClick={props.onNewNote}>
           <Plus size={17} />
         </button>
-        <NewFolder parent={props.newFolderParent} onCreate={props.onNewFolder} />
+        <NewFolder
+          parent={props.newFolderParent}
+          onCreate={props.onNewFolder}
+          open={props.newFolderOpen}
+          setOpen={props.onNewFolderOpen}
+        />
         <Menu
           className="sort-menu"
           align="right"

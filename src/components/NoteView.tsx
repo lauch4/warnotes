@@ -39,6 +39,8 @@ export type NoteFlag = "favorited" | "pinned" | "deleted";
 
 interface Props {
   note: NoteMeta;
+  /** App lo llama antes de cerrar la ventana (Quit, X): guarda lo que estás escribiendo. */
+  flushRef: { current: (() => Promise<void>) | null };
   attachmentsDir: string;
   onOpenNote: (target: string) => void;
   onOpenTag: (path: string) => void;
@@ -235,6 +237,13 @@ export function NoteView(props: Props) {
     wasEditing.current = editing;
   }, [editing, finish]);
   useEffect(() => () => void finish(), [finish]);
+  useEffect(() => {
+    const ref = propsRef.current.flushRef;
+    ref.current = finish;
+    return () => {
+      if (ref.current === finish) ref.current = null;
+    };
+  }, [finish]);
 
   const onChange = (text: string) => {
     latest.current = text;

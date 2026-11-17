@@ -11,6 +11,12 @@ import {
 } from "@dnd-kit/core";
 import { arrayMove } from "@dnd-kit/sortable";
 import { BulkPanel } from "./components/BulkPanel";
+import { MenuBar, type BarItem, type BarMenu } from "./components/MenuBar";
+import { Preferences } from "./components/Preferences";
+import { Shortcuts } from "./components/Shortcuts";
+import { About } from "./components/About";
+import { DEFAULT_PREFS, withDefaults, type Prefs } from "./lib/prefs";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { MoveDialog } from "./components/MoveDialog";
 import { badgeAtCursor, collision, dropFolder, isSidebarDrop, parseDragId } from "./lib/dnd";
 import {
@@ -118,6 +124,28 @@ export default function App() {
     const t = window.setTimeout(() => setUndo(null), 15000);
     return () => window.clearTimeout(t);
   }, [undo]);
+  /** Preferencias (File → Preferences). */
+  const [storedPrefs, setPrefs] = usePersisted<Prefs>("prefs", DEFAULT_PREFS);
+  const prefs = withDefaults(storedPrefs);
+  /** Barra de menú: menú abierto; diálogos de Preferences, atajos y About. */
+  const [menuOpen, setMenuOpen] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<"prefs" | "shortcuts" | "about" | null>(null);
+  const [newFolderOpen, setNewFolderOpen] = useState(false);
+  /** Guarda la nota que se está editando (lo registra NoteView): se llama antes de cerrar. */
+  const flushRef = useRef<(() => Promise<void>) | null>(null);
+  // Cerrar la ventana (X, Alt+F4, Quit): primero se guarda lo pendiente, después se cierra.
+  useEffect(() => {
+    const un = getCurrentWindow().onCloseRequested(async () => {
+      try {
+        await flushRef.current?.();
+      } catch {
+        /* si no se pudo guardar, el error ya se mostró; cerrar igual */
+      }
+    });
+    return () => {
+      un.then((f) => f());
+    };
+  }, []);
   /** Nota recién creada: el editor arranca con "Untitled" seleccionado. */
   const [newNoteId, setNewNoteId] = useState<string | null>(null);
   /** Búsqueda: por defecto dentro de la vista actual; "Search everywhere" la abre a todo. */
@@ -554,10 +582,10 @@ export default function App() {
     }
   };
 
-  const changeFolders = (ids: string[], target: string, mode: FolderMode) => {
+  const changeFolders = (ids: string[], target: string, mode: FolderMode, note = "") => {
     const plan = planFolders(notesFor(ids), target, mode, view);
     const verb = mode === "move" ? "Moved" : "Added";
-    void runPlan(plan, `${verb} ${plural(plan.apply.length, "note")} to ${prettyPath(target)}`);
+    void runPlan(plan, `${verb} ${plural(plan.apply.length, "note")} to ${prettyPath(target)}${note}`);
   };
   const removeFromView = (ids: string[]) => {
     const plan = planRemove(notesFor(ids), view);
@@ -630,7 +658,9 @@ export default function App() {
     if (!over || ids.length === 0) return;
     const target = dropFolder(over.id);
     if (target !== null) {
-      setPendingDrop({ ids, target });
+      // Preferences decide: preguntar (popup) o mover/agregar directo (con Undo en el aviso).
+      if (prefs.dropAction === "ask") setPendingDrop({ ids, target });
+      else changeFolders(ids, target, prefs.dropAction);
       return;
     }
     // Sobre otra nota: reordenar (solo una nota, dentro de su carpeta).
@@ -677,6 +707,30 @@ export default function App() {
     if (!inTree && flatStored?.active) saveOrder(flatKey, flatStored.ids, false);
   };
 
+  const focusSearch = useCallback(() => {
+    setLayout((l) => ({ ...l, focus: false, hideList: false }));
+    window.setTimeout(() => {
+      const input = document.getElementById("note-search") as HTMLInputElement | null;
+      input?.focus();
+      input?.select();
+    });
+  }, [setLayout]);
+  const openCustomize = () => {
+    // El perfil arranca desde el tema que estás usando, y se ve en vivo.
+    if (theme !== "custom") setCustom((c) => ({ ...c, base: theme }));
+    setTheme("custom");
+    setDialog(null);
+    setCustomizing(true);
+  };
+  /** Quit: guarda lo pendiente y cierra (el cierre pasa por onCloseRequested, que vuelve a guardar: no pasa nada). */
+  const quit = useCallback(async () => {
+    try {
+      await flushRef.current?.();
+    } finally {
+      await getCurrentWindow().close();
+    }
+  }, []);
+
   const toggleTreeFolder = useCallback(
     (path: string) =>
       setTreeExpanded((prev) => (prev.includes(path) ? prev.filter((p) => p !== path) : [...prev, path])),
@@ -685,6 +739,33 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const editable = document.activeElement instanceof HTMLElement && document.activeElement.isContentEditable;
+      // Menús: Alt+F / Alt+E / Alt+V / Alt+H.
+      if (e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
+        const m = { KeyF: "file", KeyE: "edit", KeyV: "view", KeyH: "help" }[e.code];
+        if (m) {
+          e.preventDefault();
+          setMenuOpen((o) => (o === m ? null : m));
+          return;
+        }
+      }
+      if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === "Comma") {
+        e.preventDefault();
+        setDialog("prefs");
+        return;
+      }
+      if (e.key === "F1" || (e.ctrlKey && !e.altKey && e.code === "Slash" && !editable)) {
+        e.preventDefault();
+        setDialog("shortcuts");
+        return;
+      }
+      if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === "KeyQ") {
+        e.preventDefault();
+        void quit();
+        return;
+      }
+      // Con un menú o un diálogo abierto, el resto de los atajos no corre por detrás.
+      if (menuOpen || dialog || customizing) return;
       // Mostrar/ocultar columnas: atajos de Notable (funcionan aunque haya un input con foco).
       if (e.ctrlKey && e.altKey) {
         const toggle = (k: "hideSidebar" | "hideList" | "focus") => {
@@ -711,12 +792,7 @@ export default function App() {
       // Ctrl+F: buscador de notas (dentro del editor, Ctrl+F busca en la nota).
       if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === "KeyF" && !(el instanceof HTMLElement && el.isContentEditable)) {
         e.preventDefault();
-        setLayout((l) => ({ ...l, focus: false, hideList: false }));
-        window.setTimeout(() => {
-          const input = document.getElementById("note-search") as HTMLInputElement | null;
-          input?.focus();
-          input?.select();
-        });
+        focusSearch();
         return;
       }
       if (
@@ -779,7 +855,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [rows, visible, current, currentKey, selection, goToTag, saveOrder, setNoteId, setLayout, newNote, setUiZoom, pendingDrop, undo, multi, undoLast]);
+  }, [rows, visible, current, currentKey, selection, goToTag, saveOrder, setNoteId, setLayout, newNote, setUiZoom, pendingDrop, undo, multi, undoLast, menuOpen, dialog, customizing, quit, focusSearch]);
 
   /** Buscador: escribir, ↑/↓ entre resultados, Enter abre el primero, Escape limpia. */
   const onQuery = (q: string) => {
@@ -893,8 +969,91 @@ export default function App() {
       return { ...l, list: clamp(Math.round(x - sidebarW), LIST_W.min, Math.max(LIST_W.min, max)) };
     });
 
+  const canEdit = !!current && !current.metadataError && multi.length < 2;
+  const item = (label: string, onSelect: () => void, extra: Partial<Extract<BarItem, { kind: "item" }>> = {}): BarItem => ({
+    kind: "item",
+    label,
+    onSelect,
+    ...extra,
+  });
+  const sep: BarItem = { kind: "separator" };
+  const menus: BarMenu[] = [
+    {
+      id: "file",
+      label: "File",
+      mnemonic: "F",
+      items: [
+        item(`New Note`, () => void newNote(), { keys: "Ctrl+N" }),
+        item("New Folder…", () => {
+          setLayout((l) => ({ ...l, focus: false, hideList: false }));
+          window.setTimeout(() => setNewFolderOpen(true));
+        }),
+        sep,
+        item("Add Workspace…", addWorkspace),
+        sep,
+        item("Preferences…", () => setDialog("prefs"), { keys: "Ctrl+," }),
+        sep,
+        item("Quit", () => void quit(), { keys: "Ctrl+Q" }),
+      ],
+    },
+    {
+      id: "edit",
+      label: "Edit",
+      mnemonic: "E",
+      items: [
+        item(editing ? "Save and Close Editor" : "Edit Note", () => setEditing(!editing), {
+          keys: editing ? "Ctrl+S" : "Ctrl+E",
+          disabled: !canEdit,
+        }),
+        item("Split View", () => setSplit(!split), { keys: "Ctrl+Alt+S", checked: split, disabled: !editing }),
+        item(
+          "Note Folders…",
+          () => window.dispatchEvent(new KeyboardEvent("keydown", { ctrlKey: true, shiftKey: true, code: "KeyT", key: "T" })),
+          { keys: "Ctrl+Shift+T", disabled: !canEdit },
+        ),
+        sep,
+        item(undo ? `Undo: ${undo.text}` : "Undo", undoLast, { keys: "Ctrl+Z", disabled: !undo }),
+        item("Select All Notes", () => visible.length > 1 && setMulti(visible.map((n) => n.id)), { keys: "Ctrl+A" }),
+        sep,
+        item("Find Notes", focusSearch, { keys: "Ctrl+F" }),
+      ],
+    },
+    {
+      id: "view",
+      label: "View",
+      mnemonic: "V",
+      items: [
+        item("Sidebar", () => setLayout((l) => ({ ...l, hideSidebar: !l.hideSidebar })), {
+          keys: "Ctrl+Alt+Shift+S",
+          checked: !layout.hideSidebar,
+        }),
+        item("Note List", () => setLayout((l) => ({ ...l, hideList: !l.hideList })), {
+          keys: "Ctrl+Alt+Shift+L",
+          checked: !layout.hideList,
+        }),
+        item("Focus Mode", () => setLayout((l) => ({ ...l, focus: !l.focus })), { keys: "Ctrl+Alt+F", checked: layout.focus }),
+        sep,
+        item("Zoom In", () => setUiZoom((z) => clampZoom(z + UI_ZOOM.step)), { keys: "Ctrl+=" }),
+        item("Zoom Out", () => setUiZoom((z) => clampZoom(z - UI_ZOOM.step)), { keys: "Ctrl+-" }),
+        item("Actual Size", () => setUiZoom(UI_ZOOM.default), { keys: "Ctrl+0" }),
+        sep,
+        { kind: "header", label: "Theme" },
+        ...THEMES.map((t) => item(t.label, () => setTheme(t.id), { checked: theme === t.id })),
+        item(`Custom — ${customLabel}`, () => setTheme("custom"), { checked: theme === "custom" }),
+        item("Customize…", openCustomize),
+      ],
+    },
+    {
+      id: "help",
+      label: "Help",
+      mnemonic: "H",
+      items: [item("Keyboard Shortcuts", () => setDialog("shortcuts"), { keys: "F1" }), sep, item("About WarNotes", () => setDialog("about"))],
+    },
+  ];
+
   return (
     <div className="app" style={{ gridTemplateColumns: columns }}>
+      <MenuBar menus={menus} open={menuOpen} onOpen={setMenuOpen} />
       <DndContext
         sensors={sensors}
         collisionDetection={collision}
@@ -929,12 +1088,7 @@ export default function App() {
           theme={theme}
           customLabel={customLabel}
           onTheme={setTheme}
-          onCustomize={() => {
-            // El perfil arranca desde el tema que estás usando, y se ve en vivo.
-            if (theme !== "custom") setCustom((c) => ({ ...c, base: theme }));
-            setTheme("custom");
-            setCustomizing(true);
-          }}
+          onCustomize={openCustomize}
         />
       )}
       {showList && (
@@ -962,6 +1116,8 @@ export default function App() {
           onFlat={setFlat}
           onNewNote={() => void newNote()}
           newFolderParent={here}
+          newFolderOpen={newFolderOpen}
+          onNewFolderOpen={setNewFolderOpen}
           onNewFolder={newFolderHere}
           query={query}
           onQuery={onQuery}
@@ -1010,6 +1166,7 @@ export default function App() {
         <NoteView
           key={current.id}
           note={current}
+          flushRef={flushRef}
           attachmentsDir={vault?.attachmentsDir ?? ""}
           onOpenNote={openNote}
           onOpenTag={goToTag}
@@ -1074,8 +1231,9 @@ export default function App() {
           target={pendingDrop.target}
           view={view}
           viewLabel={viewLabel}
-          onChoose={(mode) => {
-            changeFolders(pendingDrop.ids, pendingDrop.target, mode);
+          onChoose={(mode, remember) => {
+            if (remember) setPrefs({ ...prefs, dropAction: mode });
+            changeFolders(pendingDrop.ids, pendingDrop.target, mode, remember ? " · from now on without asking (Preferences)" : "");
             setPendingDrop(null);
           }}
           onCancel={() => setPendingDrop(null)}
@@ -1092,6 +1250,23 @@ export default function App() {
           </button>
         </div>
       )}
+      {dialog === "prefs" && (
+        <Preferences
+          prefs={prefs}
+          onPrefs={setPrefs}
+          theme={theme}
+          customLabel={customLabel}
+          onTheme={setTheme}
+          onCustomize={openCustomize}
+          noteFont={clampFont(noteFont)}
+          uiZoom={clampZoom(uiZoom)}
+          onNoteFont={setNoteFont}
+          onUiZoom={setUiZoom}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === "shortcuts" && <Shortcuts onClose={() => setDialog(null)} />}
+      {dialog === "about" && <About devBuild={startup?.devBuild ?? false} onClose={() => setDialog(null)} />}
       {customizing && <ThemeCustomizer value={custom} onChange={setCustom} onClose={() => setCustomizing(false)} />}
       {notice && (
         <div className="toast ok" onClick={() => setNotice(null)} title="Click to dismiss">

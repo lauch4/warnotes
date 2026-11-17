@@ -137,7 +137,8 @@ Gruvbox and Nord**. From there you can override each color role, with a live pre
 - **The icon**: a riveted steel plate with a forged W that breaks out of its frame.
 - **Status bar**: workspace, note and folder counts, the open note's modified date and a clock, like a console.
 - **Keyboard first**: `Ctrl+N` new note, `Ctrl+F` search, `Ctrl+E` edit, `Ctrl+S` save and close, `Ctrl+Shift+T`
-  folders, `Ctrl+Alt+S` split view.
+  folders, `Ctrl+Alt+S` split view. `F1` lists them all; a classic menu bar (`Alt+F`, `Alt+E`…) has the rest.
+- **Closing never loses a keystroke**: quitting or closing the window saves the note you're typing first.
 - **Focus**: hide the sidebar or the list, resize the columns, and the layout is remembered.
 
 ## Status
@@ -146,7 +147,8 @@ Gruvbox and Nord**. From there you can override each color role, with a live pre
 
 - [x] Bulk actions: select many notes, drag them to a folder, undo
 - [ ] Rename and merge folders
-- [ ] Menu bar, preferences, quick open
+- [x] Menu bar, preferences, keyboard shortcuts list
+- [ ] Quick open
 - [ ] Release packages
 - [ ] iPhone build
 
