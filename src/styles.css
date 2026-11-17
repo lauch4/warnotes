@@ -1317,7 +1317,6 @@ body.resizing * {
 }
 
 .markdown {
-  max-width: 880px;
   padding: 20px 30px 60px;
   font-size: var(--note-font-size);
   line-height: 1.65;
