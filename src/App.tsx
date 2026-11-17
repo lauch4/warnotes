@@ -17,6 +17,8 @@ import { Shortcuts } from "./components/Shortcuts";
 import { About } from "./components/About";
 import { DEFAULT_PREFS, withDefaults, type Prefs } from "./lib/prefs";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { fitLayout } from "./lib/layout";
+import { Plus } from "lucide-react";
 import { MoveDialog } from "./components/MoveDialog";
 import { badgeAtCursor, collision, dropFolder, isSidebarDrop, parseDragId } from "./lib/dnd";
 import {
@@ -64,6 +66,8 @@ const CUSTOM: Sort = { key: "custom", dir: "asc" };
 const SIDEBAR_W = { min: 165, max: 350, def: 230 };
 const LIST_W = { min: 193, max: 450, def: 300 };
 const MAIN_MIN = 327;
+/** Ventana angosta: si la nota quedaría con menos que esto, se ocultan paneles en vez de apretar más. */
+const MAIN_FIT = 440;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 interface Layout {
@@ -153,6 +157,28 @@ export default function App() {
   const [searchAll, setSearchAll] = useState(false);
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [layout, setLayout] = usePersisted<Layout>("layout", DEFAULT_LAYOUT);
+  // Ventana angosta: las columnas se angostan y, si no alcanza, se ocultan solas (lib/layout.ts).
+  const [winW, setWinW] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const onResize = () => setWinW(window.innerWidth);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  /** Si entra un solo panel, cuál queda: el último que mostraste a mano. */
+  const [keepPane, setKeepPane] = useState<"sidebar" | "list">("list");
+  const fit = useMemo(
+    () => fitLayout(winW, layout, keepPane, { sidebar: SIDEBAR_W, list: LIST_W, mainMin: MAIN_FIT }),
+    [winW, layout, keepPane],
+  );
+  /** Botón/atajo de panel: si estaba oculto por falta de lugar, se muestra (y se oculta el otro). */
+  const toggleSidebar = useCallback(() => {
+    if (fit.autoSidebar) setKeepPane("sidebar");
+    else setLayout((l) => ({ ...l, hideSidebar: !l.hideSidebar }));
+  }, [fit.autoSidebar, setLayout]);
+  const toggleList = useCallback(() => {
+    if (fit.autoList) setKeepPane("list");
+    else setLayout((l) => ({ ...l, hideList: !l.hideList }));
+  }, [fit.autoList, setLayout]);
   const [theme, setTheme] = usePersisted<ThemeChoice>("theme", "warnotes");
   const [custom, setCustom] = usePersisted<CustomTheme>("customTheme", DEFAULT_CUSTOM);
   const [customizing, setCustomizing] = useState(false);
@@ -768,13 +794,13 @@ export default function App() {
       if (menuOpen || dialog || customizing) return;
       // Mostrar/ocultar columnas: atajos de Notable (funcionan aunque haya un input con foco).
       if (e.ctrlKey && e.altKey) {
-        const toggle = (k: "hideSidebar" | "hideList" | "focus") => {
+        const run = (f: () => void) => {
           e.preventDefault();
-          setLayout((l) => ({ ...l, [k]: !l[k] }));
+          f();
         };
-        if (e.shiftKey && e.code === "KeyS") return toggle("hideSidebar");
-        if (e.shiftKey && e.code === "KeyL") return toggle("hideList");
-        if (!e.shiftKey && e.code === "KeyF") return toggle("focus");
+        if (e.shiftKey && e.code === "KeyS") return run(toggleSidebar);
+        if (e.shiftKey && e.code === "KeyL") return run(toggleList);
+        if (!e.shiftKey && e.code === "KeyF") return run(() => setLayout((l) => ({ ...l, focus: !l.focus })));
       }
       // Zoom de la interfaz: Ctrl+= / Ctrl++ / Ctrl+- / Ctrl+0.
       if (e.ctrlKey && !e.altKey && ["Equal", "NumpadAdd", "Minus", "NumpadSubtract", "Digit0", "Numpad0"].includes(e.code)) {
@@ -855,7 +881,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [rows, visible, current, currentKey, selection, goToTag, saveOrder, setNoteId, setLayout, newNote, setUiZoom, pendingDrop, undo, multi, undoLast, menuOpen, dialog, customizing, quit, focusSearch]);
+  }, [rows, visible, current, currentKey, selection, goToTag, saveOrder, setNoteId, setLayout, newNote, setUiZoom, pendingDrop, undo, multi, undoLast, menuOpen, dialog, customizing, quit, focusSearch, toggleSidebar, toggleList]);
 
   /** Buscador: escribir, ↑/↓ entre resultados, Enter abre el primero, Escape limpia. */
   const onQuery = (q: string) => {
@@ -945,19 +971,15 @@ export default function App() {
   if (!startup && !error) return null;
   if (!vault && workspaces.length === 0) return <Welcome error={error} onAdd={addWorkspace} />;
 
-  const showSidebar = !layout.focus && !layout.hideSidebar;
-  const showList = !layout.focus && !layout.hideList;
-  const sidebarW = showSidebar ? layout.sidebar : 0;
-  const columns = [showSidebar && `${layout.sidebar}px`, showList && `${layout.list}px`, `minmax(${MAIN_MIN}px, 1fr)`]
-    .filter(Boolean)
-    .join(" ");
+  const { showSidebar, showList, sidebarW, listW } = fit;
+  const columns = [showSidebar && `${sidebarW}px`, showList && `${listW}px`, `minmax(0, 1fr)`].filter(Boolean).join(" ");
   const toggles = (
     <PaneToggles
       sidebar={showSidebar}
       noteList={showList}
       focus={layout.focus}
-      onToggleSidebar={() => setLayout((l) => ({ ...l, hideSidebar: !l.hideSidebar }))}
-      onToggleNoteList={() => setLayout((l) => ({ ...l, hideList: !l.hideList }))}
+      onToggleSidebar={toggleSidebar}
+      onToggleNoteList={toggleList}
       onToggleFocus={() => setLayout((l) => ({ ...l, focus: !l.focus }))}
     />
   );
@@ -1023,14 +1045,8 @@ export default function App() {
       label: "View",
       mnemonic: "V",
       items: [
-        item("Sidebar", () => setLayout((l) => ({ ...l, hideSidebar: !l.hideSidebar })), {
-          keys: "Ctrl+Alt+Shift+S",
-          checked: !layout.hideSidebar,
-        }),
-        item("Note List", () => setLayout((l) => ({ ...l, hideList: !l.hideList })), {
-          keys: "Ctrl+Alt+Shift+L",
-          checked: !layout.hideList,
-        }),
+        item("Sidebar", toggleSidebar, { keys: "Ctrl+Alt+Shift+S", checked: showSidebar }),
+        item("Note List", toggleList, { keys: "Ctrl+Alt+Shift+L", checked: showList }),
         item("Focus Mode", () => setLayout((l) => ({ ...l, focus: !l.focus })), { keys: "Ctrl+Alt+F", checked: layout.focus }),
         sep,
         item("Zoom In", () => setUiZoom((z) => clampZoom(z + UI_ZOOM.step)), { keys: "Ctrl+=" }),
@@ -1200,19 +1216,31 @@ export default function App() {
           }}
         />
       ) : (
-        <article className="mainbar empty">
+        <article className="mainbar no-note">
           <header className="toolbar note-toolbar">{toggles}</header>
-          <div className="empty-label">
-            No note selected · <button className="link-button" onClick={() => void newNote()}>New note (Ctrl+N)</button>
+          <div className="no-note-body">
+            <p className="no-note-title">
+              {selection.kind === "tag" && visible.length === 0 && !searching ? `${hereLabel} is empty` : "No note selected"}
+            </p>
+            {selection.kind !== "trash" && (
+              <button className="tb labeled" onClick={() => void newNote()} title={`New note in ${hereLabel}`}>
+                <Plus size={15} />
+                <span className="btn-label keep">New note</span>
+                <kbd>Ctrl+N</kbd>
+              </button>
+            )}
+            {selection.kind === "tag" && visible.length === 0 && !searching && (
+              <p className="muted">Or select notes in another folder and drag them here.</p>
+            )}
           </div>
         </article>
       )}
       {showSidebar && (
-        <Sash x={layout.sidebar} onMove={resizeSidebar} onReset={() => setLayout((l) => ({ ...l, sidebar: SIDEBAR_W.def }))} />
+        <Sash x={sidebarW} onMove={resizeSidebar} onReset={() => setLayout((l) => ({ ...l, sidebar: SIDEBAR_W.def }))} />
       )}
       {showList && (
         <Sash
-          x={sidebarW + layout.list}
+          x={sidebarW + listW}
           onMove={resizeList}
           onReset={() => setLayout((l) => ({ ...l, list: LIST_W.def }))}
         />

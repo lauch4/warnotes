@@ -1165,10 +1165,33 @@ body.resizing * {
   background: var(--main-bg);
 }
 
-.mainbar.empty .empty-label {
+/* Sin nota abierta (carpeta vacía, papelera vacía…): misma barra y un mensaje centrado. */
+.no-note-body {
   flex: 1;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.no-note-title {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.no-note-body p {
+  margin: 0;
+}
+
+.no-note-body kbd {
+  margin-left: 6px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
   color: var(--text-muted);
 }
 
@@ -2532,4 +2555,26 @@ body:has(.drag-badge) * {
 /* La X de cerrar de los diálogos, siempre a la derecha. */
 .modal-head > button.tb:last-child {
   margin-left: auto;
+}
+
+/* Columna de la nota angosta: los botones siguen en una segunda línea en vez de esconderse. */
+.note-toolbar {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 44px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+  row-gap: 5px;
+}
+
+@container (max-width: 600px) {
+  .folder-button {
+    max-width: 150px;
+  }
+}
+
+@container (max-width: 460px) {
+  .folder-button {
+    max-width: 110px;
+  }
 }
