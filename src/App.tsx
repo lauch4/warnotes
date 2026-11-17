@@ -443,18 +443,42 @@ export default function App() {
     }
   };
 
-  /** Botón + / Ctrl+N: nota nueva en la carpeta que estás viendo (o favorita, si estás en Favorites). */
+  /** Subcarpeta tocada en la columna del medio: queda resaltada y ahí se crean notas y carpetas. */
+  const [listFolder, setListFolder] = useState<string | null>(null);
+  useEffect(() => setListFolder(null), [viewKey]);
+  /**
+   * "Donde estás parado" (como el explorador de VS Code): la subcarpeta que tocaste en la
+   * lista, si no la carpeta de la nota que tocaste, si no la carpeta elegida en el sidebar.
+   */
+  const here: string | null = (() => {
+    if (selection.kind !== "tag") return null;
+    if (listFolder) return listFolder;
+    if (inTree && currentKey?.startsWith("tag:") && !currentKey.endsWith("/**")) return currentKey.slice(4);
+    return selection.path;
+  })();
+  const hereLabel = here ? prettyPath(here) : selection.kind === "favorites" ? "Favorites" : "no folder";
+  /** Que se vea lo recién creado en el árbol de la lista: abrir las carpetas hasta `path`. */
+  const revealInList = (path: string) => {
+    if (selection.kind !== "tag") return;
+    const inside = [...ancestorsOf(path), path].filter((p) => p.startsWith(`${selection.path}/`));
+    if (inside.length > 0) setTreeExpanded((prev) => [...new Set([...prev, ...inside])]);
+  };
+
+  /** Botón + / Ctrl+N: nota nueva "donde estás parado" (o favorita, si estás en Favorites). */
   const newNote = async () => {
     if (!vault) return;
-    const folder = selection.kind === "tag" ? selection.path : null;
+    const folder = here;
     if (selection.kind === "trash") setSelection({ kind: "all" });
     try {
       const r = await api.createNote(folder, selection.kind === "favorites");
       setVault(r.vault);
+      if (folder) revealInList(folder);
+      setListFolder(null);
       setNoteId(r.id);
       setNewNoteId(r.id);
       setEditing(true);
-      setCurrentKey(null);
+      // La próxima nota nueva va a la misma carpeta.
+      setCurrentKey(inTree && folder ? folderKey(folder) : null);
       setFlash({ kind: "note", id: r.id });
     } catch (e) {
       setError(String(e));
@@ -463,6 +487,7 @@ export default function App() {
 
   /** Click en una nota: simple abre; Ctrl suma o saca; Shift selecciona el rango. */
   const selectNote = (id: string, key: string | null, mods: { ctrl: boolean; shift: boolean }) => {
+    setListFolder(null);
     const order = visible.map((n) => n.id);
     if (mods.shift) {
       const from = anchor.current ?? current?.id ?? id;
@@ -569,10 +594,13 @@ export default function App() {
     return true;
   };
   /** Botón de carpeta nueva de la lista: dentro de la carpeta que estás viendo. */
-  const newFolderHere = (name: string) => {
-    const base = selection.kind === "tag" ? selection.path : "";
+  const newFolderHere = async (name: string) => {
+    const base = here ?? "";
     const clean = normTag(name);
-    return createFolder(base && clean ? `${base}/${clean}` : clean);
+    const path = base && clean ? `${base}/${clean}` : clean;
+    const ok = await createFolder(path);
+    if (ok) revealInList(path);
+    return ok;
   };
 
   // Arrastrar: una nota, o toda la selección si la nota arrastrada está en ella.
@@ -743,6 +771,7 @@ export default function App() {
       // ↑/↓ : recorrer las notas visibles.
       if (visible.length === 0) return;
       setMulti([]);
+      setListFolder(null);
       const i = current ? visible.findIndex((n) => n.id === current.id) : -1;
       const j = down ? Math.min(i + 1, visible.length - 1) : Math.max(i - 1, 0);
       setNoteId(visible[j].id);
@@ -916,7 +945,13 @@ export default function App() {
           multi={multiSet}
           flashId={flash?.kind === "note" ? flash.id : null}
           onSelectNote={selectNote}
-          onToggleFolder={toggleTreeFolder}
+          onFolderClick={(path) => {
+            setListFolder(path);
+            setMulti([]);
+            toggleTreeFolder(path);
+          }}
+          activeFolder={listFolder}
+          hereLabel={hereLabel}
           sort={!inTree && flatStored?.active ? CUSTOM : sort}
           onSort={onSort}
           customKeys={customKeys}
@@ -926,7 +961,7 @@ export default function App() {
           flat={hasSubfolders ? flat : null}
           onFlat={setFlat}
           onNewNote={() => void newNote()}
-          newFolderParent={selection.kind === "tag" ? selection.path : null}
+          newFolderParent={here}
           onNewFolder={newFolderHere}
           query={query}
           onQuery={onQuery}

@@ -35,7 +35,12 @@ interface Props {
   flashId: string | null;
   /** Click en una nota; `mods` decide si es selección simple, Ctrl (sumar) o Shift (rango). */
   onSelectNote: (id: string, orderKey: string, mods: { ctrl: boolean; shift: boolean }) => void;
-  onToggleFolder: (path: string) => void;
+  /** Click en una subcarpeta de la lista: la selecciona (ahí se crean notas/carpetas) y la abre/cierra. */
+  onFolderClick: (path: string) => void;
+  /** Subcarpeta seleccionada en la lista (resaltada). */
+  activeFolder: string | null;
+  /** Dónde se crean la nota y la carpeta nuevas ("Linux › Storage"), para los tooltips. */
+  hereLabel: string;
   sort: Sort;
   onSort: (s: Sort) => void;
   /** Claves de orden con orden manual activo. */
@@ -137,17 +142,18 @@ function NoteRow({ row, selected, inMulti, flash, onSelect }: NoteRowProps) {
 interface FolderRowProps {
   row: Extract<ListRow, { kind: "folder" }>;
   custom: boolean;
+  selected: boolean;
   onToggle: (path: string) => void;
   onResetOrder: (orderKey: string) => void;
 }
 
-/** Subcarpeta en la vista árbol: se abre con click y recibe notas arrastradas. */
-function FolderRow({ row, custom, onToggle, onResetOrder }: FolderRowProps) {
+/** Subcarpeta en la vista árbol: click la selecciona y la abre/cierra; recibe notas arrastradas. */
+function FolderRow({ row, custom, selected, onToggle, onResetOrder }: FolderRowProps) {
   const { setNodeRef, isOver } = useDroppable({ id: listFolderDropId(row.path) });
   return (
     <li
       ref={setNodeRef}
-      className={`folder-row${isOver ? " drop-over" : ""}`}
+      className={`folder-row${selected ? " selected" : ""}${isOver ? " drop-over" : ""}`}
       style={{ paddingLeft: indent(row.depth) }}
       onClick={() => onToggle(row.path)}
       title={row.path}
@@ -162,6 +168,7 @@ function FolderRow({ row, custom, onToggle, onResetOrder }: FolderRowProps) {
 }
 
 interface NewFolderProps {
+  /** Dónde se crea ("Linux › Storage"); null = arriba de todo. */
   parent: string | null;
   onCreate: (name: string) => Promise<boolean>;
 }
@@ -234,7 +241,8 @@ export function NoteList(props: Props) {
           key={`f:${row.path}`}
           row={row}
           custom={customKeys.has(row.orderKey)}
-          onToggle={props.onToggleFolder}
+          selected={row.path === props.activeFolder && props.multi.size === 0}
+          onToggle={props.onFolderClick}
           onResetOrder={props.onResetOrder}
         />,
       );
@@ -257,7 +265,7 @@ export function NoteList(props: Props) {
           <NoteRow
             key={dragId(r.orderKey, r.note.id)}
             row={r}
-            selected={r.note.id === selectedId && props.multi.size === 0}
+            selected={r.note.id === selectedId && props.multi.size === 0 && !props.activeFolder}
             inMulti={props.multi.has(r.note.id)}
             flash={r.note.id === props.flashId}
             onSelect={props.onSelectNote}
@@ -317,7 +325,7 @@ export function NoteList(props: Props) {
             title={'Whole words, no accents needed, typos OK.\n"exact phrase"  -exclude  folder:name  title:word'}
           />
         </div>
-        <button className="tb new-note" title="New Note (Ctrl+N), in the folder you're viewing" onClick={props.onNewNote}>
+        <button className="tb new-note" title={`New note in ${props.hereLabel} (Ctrl+N)`} onClick={props.onNewNote}>
           <Plus size={17} />
         </button>
         <NewFolder parent={props.newFolderParent} onCreate={props.onNewFolder} />
