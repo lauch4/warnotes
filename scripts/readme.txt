@@ -11,5 +11,8 @@ Pruebas end-to-end sobre la app real (WebDriver):
   node scripts/wd.mjs shot nombre       # PNG en /tmp/warnotes-wd/shots
   node scripts/wd.mjs stop
 
+Capturas del README (con npm run dev corriendo):
+  scripts/screenshots.sh                # docs/screenshots, sobre fixtures/demo
+
 Ojo: la app de prueba comparte localStorage (tema, anchos) con la de desarrollo.
 En GNOME Wayland, xdotool/import no ven la ventana: usar WebDriver.
