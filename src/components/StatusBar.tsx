@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { formatDate } from "../lib/sorting";
+import type { NoteMeta } from "../lib/types";
 
 interface Props {
   workspace: string;
@@ -6,10 +8,12 @@ interface Props {
   folders: number;
   editing: boolean;
   devBuild: boolean;
+  /** Nota abierta: su fecha de modificación va a la derecha (antes estaba en la barra de la nota). */
+  note: NoteMeta | null;
 }
 
 /** Barra de estado abajo: workspace, totales, edición y hora local (la de las 3 AM). */
-export function StatusBar({ workspace, notes, folders, editing, devBuild }: Props) {
+export function StatusBar({ workspace, notes, folders, editing, devBuild, note }: Props) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const t = window.setInterval(() => setNow(new Date()), 15_000);
@@ -29,6 +33,11 @@ export function StatusBar({ workspace, notes, folders, editing, devBuild }: Prop
       {editing && <span className="sb-item sb-edit">Editing</span>}
       <span className="sb-spacer" />
       {devBuild && <span className="sb-item sb-dev">Dev build</span>}
+      {note && (
+        <span className="sb-item" title={`Created ${formatDate(note.created)}\nModified ${formatDate(note.modified)}`}>
+          Modified {formatDate(note.modified)}
+        </span>
+      )}
       <span className="sb-item">{date}</span>
       <span className="sb-item sb-clock">{time}</span>
     </footer>

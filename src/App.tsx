@@ -768,6 +768,7 @@ export default function App() {
         folders={folderCount}
         editing={editing}
         devBuild={startup?.devBuild ?? false}
+        note={current}
       />
       {customizing && <ThemeCustomizer value={custom} onChange={setCustom} onClose={() => setCustomizing(false)} />}
       {notice && (

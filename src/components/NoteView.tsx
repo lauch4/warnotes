@@ -27,7 +27,6 @@ import { api, type AttachResult, type ExportFormat } from "../lib/api";
 import { attachmentSnippet, isImage, isVideo, setImageWidth } from "../lib/attachments";
 import { parseSpecialHref, renderMarkdown } from "../lib/markdown";
 import { hydrateMedia } from "../lib/media";
-import { formatDate } from "../lib/sorting";
 import { normTag, type TagNode } from "../lib/tags";
 import type { NoteMeta, VaultInfo } from "../lib/types";
 import { Editor } from "./Editor";
@@ -672,9 +671,6 @@ export function NoteView(props: Props) {
           </span>
         )}
         {exporting && <span className="save-state saving">Exporting {exporting.toUpperCase()}…</span>}
-        <span className="dates" title={`Created ${formatDate(note.created)}\nModified ${formatDate(note.modified)}`}>
-          {formatDate(note.modified)}
-        </span>
         {props.toolbarEnd}
         <Menu
           className="export-menu"

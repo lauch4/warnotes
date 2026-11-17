@@ -127,7 +127,6 @@
 }
 
 :root:is([data-theme="warnotes"], [data-theme="war"]) .btn-label,
-:root:is([data-theme="warnotes"], [data-theme="war"]) .toolbar .dates,
 :root:is([data-theme="warnotes"], [data-theme="war"]) .save-state,
 :root:is([data-theme="warnotes"], [data-theme="war"]) .ws-name,
 :root:is([data-theme="warnotes"], [data-theme="war"]) .menu-header,
@@ -1200,12 +1199,6 @@ body.resizing * {
   flex: 1;
 }
 
-.toolbar .dates {
-  font-size: 11.5px;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
 .save-state {
   display: inline-flex;
   align-items: center;
@@ -1223,13 +1216,7 @@ body.resizing * {
   color: var(--fav);
 }
 
-/* Ventana angosta: primero se esconde la fecha, después los textos de los botones. */
-@container (max-width: 700px) {
-  .toolbar .dates {
-    display: none;
-  }
-}
-
+/* Ventana angosta: se esconden los textos de los botones. */
 @container (max-width: 520px) {
   .btn-label:not(.keep),
   .save-state {
