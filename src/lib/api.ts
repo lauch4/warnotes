@@ -4,6 +4,14 @@ import type { OrderFile, SearchHit, Selection, Startup, VaultInfo, WorkspaceStat
 
 export type ExportFormat = "pdf" | "docx" | "md" | "html";
 
+import type { NoteChange } from "./bulk";
+
+export interface BulkResult {
+  vault: VaultInfo;
+  /** "id: motivo" de cada nota que no se pudo cambiar (las demás sí). */
+  failed: string[];
+}
+
 export interface AttachResult {
   /** Nombres finales en attachments/ (pueden llevar " (2)"). */
   names: string[];
@@ -30,6 +38,8 @@ export const api = {
   /** Cambia las carpetas de una nota: escribe solo su `tags:` y `modified:`. */
   setNoteFolders: (id: string, folders: string[]) => invoke<VaultInfo>("set_note_folders", { id, folders }),
   createFolder: (path: string) => invoke<VaultInfo>("create_folder", { path }),
+  /** Acciones en bloque: cada nota se escribe aparte; `failed` lista las que no se pudieron. */
+  updateNotes: (changes: NoteChange[]) => invoke<BulkResult>("update_notes", { changes }),
   setNoteFlags: (id: string, flags: { favorited?: boolean; pinned?: boolean; deleted?: boolean }) =>
     invoke<VaultInfo>("set_note_flags", { id, ...flags }),
   /** Guarda el cuerpo; falla (sin pisar) si el archivo cambió en disco desde expectedMtime. */

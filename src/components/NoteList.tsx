@@ -1,14 +1,6 @@
-import { useEffect, type KeyboardEvent, type ReactNode } from "react";
-import {
-  DndContext,
-  PointerSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core";
-import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
+import { useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useDroppable } from "@dnd-kit/core";
+import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS as DndCSS } from "@dnd-kit/utilities";
 import {
   AlertTriangle,
@@ -16,6 +8,7 @@ import {
   ChevronRight,
   Folder,
   FolderOpen,
+  FolderPlus,
   Paperclip,
   Pin,
   Plus,
@@ -27,6 +20,8 @@ import { formatDate } from "../lib/sorting";
 import type { ListRow } from "../lib/tree";
 import type { Sort } from "../lib/types";
 import { Menu, type MenuEntry } from "./Menu";
+import { Popover } from "./Popover";
+import { dragId, listFolderDropId } from "../lib/dnd";
 
 type NoteRowData = Extract<ListRow, { kind: "note" }>;
 
@@ -35,12 +30,14 @@ interface Props {
   /** Vista árbol (carpetas desplegables) o lista plana. */
   tree: boolean;
   selectedId: string | null;
+  /** Selección múltiple (Ctrl/Shift+click, Ctrl+A). */
+  multi: Set<string>;
   flashId: string | null;
-  onSelectNote: (id: string, orderKey: string) => void;
+  /** Click en una nota; `mods` decide si es selección simple, Ctrl (sumar) o Shift (rango). */
+  onSelectNote: (id: string, orderKey: string, mods: { ctrl: boolean; shift: boolean }) => void;
   onToggleFolder: (path: string) => void;
   sort: Sort;
   onSort: (s: Sort) => void;
-  onReorder: (orderKey: string, ids: string[]) => void;
   /** Claves de orden con orden manual activo. */
   customKeys: Set<string>;
   onResetOrder: (orderKey: string) => void;
@@ -52,6 +49,9 @@ interface Props {
   onFlat: (v: boolean) => void;
   /** Botón + (Ctrl+N): nota nueva en la carpeta actual. */
   onNewNote: () => void;
+  /** Botón de carpeta nueva: se crea dentro de la carpeta que estás viendo. */
+  newFolderParent: string | null;
+  onNewFolder: (name: string) => Promise<boolean>;
   query: string;
   onQuery: (q: string) => void;
   /** ↑/↓ recorren resultados, Escape limpia. */
@@ -70,9 +70,6 @@ const SORTS: { label: string; value: Sort }[] = [
 ];
 
 const same = (a: Sort, b: Sort) => a.key === b.key && (a.key === "custom" || a.dir === b.dir);
-/** Una misma nota puede aparecer en dos carpetas: el id de drag incluye la carpeta. */
-const SEP = "\u0000";
-const dragId = (orderKey: string, noteId: string) => `${orderKey}${SEP}${noteId}`;
 const indent = (depth: number) => 8 + depth * 16;
 
 function ResetOrder({ onClick }: { onClick: () => void }) {
@@ -93,16 +90,17 @@ function ResetOrder({ onClick }: { onClick: () => void }) {
 interface NoteRowProps {
   row: NoteRowData;
   selected: boolean;
+  inMulti: boolean;
   flash: boolean;
-  onSelect: (id: string, orderKey: string) => void;
+  onSelect: Props["onSelectNote"];
 }
 
-function NoteRow({ row, selected, flash, onSelect }: NoteRowProps) {
+function NoteRow({ row, selected, inMulti, flash, onSelect }: NoteRowProps) {
   const { note } = row;
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: dragId(row.orderKey, note.id),
   });
-  const cls = ["note-row", selected && "selected", flash && "flash", isDragging && "dragging"]
+  const cls = ["note-row", selected && "selected", inMulti && "multi", flash && "flash", isDragging && "dragging"]
     .filter(Boolean)
     .join(" ");
   const tooltip = [
@@ -120,7 +118,7 @@ function NoteRow({ row, selected, flash, onSelect }: NoteRowProps) {
         transition,
         paddingLeft: indent(row.depth) + 20,
       }}
-      onClick={() => onSelect(note.id, row.orderKey)}
+      onClick={(e: MouseEvent) => onSelect(note.id, row.orderKey, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey })}
       title={tooltip}
       {...attributes}
       {...listeners}
@@ -136,10 +134,87 @@ function NoteRow({ row, selected, flash, onSelect }: NoteRowProps) {
   );
 }
 
+interface FolderRowProps {
+  row: Extract<ListRow, { kind: "folder" }>;
+  custom: boolean;
+  onToggle: (path: string) => void;
+  onResetOrder: (orderKey: string) => void;
+}
+
+/** Subcarpeta en la vista árbol: se abre con click y recibe notas arrastradas. */
+function FolderRow({ row, custom, onToggle, onResetOrder }: FolderRowProps) {
+  const { setNodeRef, isOver } = useDroppable({ id: listFolderDropId(row.path) });
+  return (
+    <li
+      ref={setNodeRef}
+      className={`folder-row${isOver ? " drop-over" : ""}`}
+      style={{ paddingLeft: indent(row.depth) }}
+      onClick={() => onToggle(row.path)}
+      title={row.path}
+    >
+      <ChevronRight size={13} className={`chevron${row.open ? " open" : ""}`} />
+      {row.open ? <FolderOpen size={15} /> : <Folder size={15} />}
+      <span className="folder-name">{row.name}</span>
+      {custom && <ResetOrder onClick={() => onResetOrder(row.orderKey)} />}
+      {row.count > 0 && <span className="count">{row.count}</span>}
+    </li>
+  );
+}
+
+interface NewFolderProps {
+  parent: string | null;
+  onCreate: (name: string) => Promise<boolean>;
+}
+
+/** Botón "carpeta nueva": la crea dentro de la carpeta que estás viendo (vacía hasta que muevas notas). */
+function NewFolder({ parent, onCreate }: NewFolderProps) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const where = parent ? parent.split("/").join(" › ") : "the top level";
+  const submit = async () => {
+    if (!name.trim()) return;
+    if (await onCreate(name)) {
+      setName("");
+      setOpen(false);
+    }
+  };
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (!o) setName("");
+      }}
+      align="right"
+      trigger={<FolderPlus size={16} />}
+      title={`New folder in ${where}`}
+    >
+      <div className="new-folder">
+        <div className="menu-header">New folder in {where}</div>
+        <input
+          autoFocus
+          value={name}
+          placeholder="Name (use / for subfolders)"
+          spellCheck={false}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              void submit();
+            }
+          }}
+        />
+        <button className="primary" disabled={!name.trim()} onClick={() => void submit()}>
+          Create
+        </button>
+        <p className="pick-hint">Then select notes and drag them onto it.</p>
+      </div>
+    </Popover>
+  );
+}
+
 export function NoteList(props: Props) {
   const { rows, selectedId, sort, onSort, flat, customKeys } = props;
-  // distance: un click no arranca un drag; hay que mover el mouse 6 px.
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
   useEffect(() => {
     if (!selectedId) return;
@@ -148,16 +223,6 @@ export function NoteList(props: Props) {
       ?.scrollIntoView({ block: "nearest" });
   }, [selectedId]);
 
-  // Solo se reordena dentro de la misma carpeta; mover entre carpetas llega con el editor.
-  const onDragEnd = ({ active, over }: DragEndEvent) => {
-    if (!over || active.id === over.id) return;
-    const [keyA, idA] = String(active.id).split(SEP);
-    const [keyB, idB] = String(over.id).split(SEP);
-    if (keyA !== keyB) return;
-    const ids = rows.flatMap((r) => (r.kind === "note" && r.orderKey === keyA ? [r.note.id] : []));
-    props.onReorder(keyA, arrayMove(ids, ids.indexOf(idA), ids.indexOf(idB)));
-  };
-
   // Notas contiguas de la misma carpeta = un grupo reordenable propio.
   const body: ReactNode[] = [];
   let i = 0;
@@ -165,19 +230,13 @@ export function NoteList(props: Props) {
     const row = rows[i];
     if (row.kind === "folder") {
       body.push(
-        <li
+        <FolderRow
           key={`f:${row.path}`}
-          className="folder-row"
-          style={{ paddingLeft: indent(row.depth) }}
-          onClick={() => props.onToggleFolder(row.path)}
-          title={row.path}
-        >
-          <ChevronRight size={13} className={`chevron${row.open ? " open" : ""}`} />
-          {row.open ? <FolderOpen size={15} /> : <Folder size={15} />}
-          <span className="folder-name">{row.name}</span>
-          {customKeys.has(row.orderKey) && <ResetOrder onClick={() => props.onResetOrder(row.orderKey)} />}
-          {row.count > 0 && <span className="count">{row.count}</span>}
-        </li>,
+          row={row}
+          custom={customKeys.has(row.orderKey)}
+          onToggle={props.onToggleFolder}
+          onResetOrder={props.onResetOrder}
+        />,
       );
       i++;
       continue;
@@ -198,7 +257,8 @@ export function NoteList(props: Props) {
           <NoteRow
             key={dragId(r.orderKey, r.note.id)}
             row={r}
-            selected={r.note.id === selectedId}
+            selected={r.note.id === selectedId && props.multi.size === 0}
+            inMulti={props.multi.has(r.note.id)}
             flash={r.note.id === props.flashId}
             onSelect={props.onSelectNote}
           />
@@ -260,6 +320,7 @@ export function NoteList(props: Props) {
         <button className="tb new-note" title="New Note (Ctrl+N), in the folder you're viewing" onClick={props.onNewNote}>
           <Plus size={17} />
         </button>
+        <NewFolder parent={props.newFolderParent} onCreate={props.onNewFolder} />
         <Menu
           className="sort-menu"
           align="right"
@@ -273,14 +334,7 @@ export function NoteList(props: Props) {
       ) : rows.length === 0 ? (
         <p className="empty">No notes here.</p>
       ) : (
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          modifiers={[restrictToVerticalAxis]}
-          onDragEnd={onDragEnd}
-        >
-          <ul className="note-list">{body}</ul>
-        </DndContext>
+        <ul className="note-list">{body}</ul>
       )}
     </section>
   );

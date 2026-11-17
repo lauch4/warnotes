@@ -59,6 +59,9 @@ Everything is stored as plain Markdown files in a folder you choose, so your not
 Nested tags become a real folder tree: `Linux/Storage` shows up as **Linux › Storage**. A note can live in several
 folders at once, folders can be empty, and notes can be dragged into a manual order.
 
+Reorganizing hundreds of notes is a drag, not a chore: select with Ctrl/Shift+click, drop them on a folder and choose
+**Move here** or **Add here too**. Every bulk action can be undone, and moving a note never changes its modified date.
+
 ### Images, the way a word processor does it
 
 <img src="docs/screenshots/demo.gif" alt="Dragging a graph onto a note, pasting a terminal screenshot with Ctrl+V and resizing an image by dragging its corner">
@@ -132,7 +135,7 @@ Gruvbox and Nord**. From there you can override each color role, with a live pre
 ### Small things
 
 - **The icon**: a riveted steel plate with a forged W that breaks out of its frame.
-- **Status bar**: workspace, note and folder counts, the date and a clock, like a console.
+- **Status bar**: workspace, note and folder counts, the open note's modified date and a clock, like a console.
 - **Keyboard first**: `Ctrl+N` new note, `Ctrl+F` search, `Ctrl+E` edit, `Ctrl+S` save and close, `Ctrl+Shift+T`
   folders, `Ctrl+Alt+S` split view.
 - **Focus**: hide the sidebar or the list, resize the columns, and the layout is remembered.
@@ -141,7 +144,8 @@ Gruvbox and Nord**. From there you can override each color role, with a live pre
 
 **Pre-1.0.** It runs daily on Linux (Fedora, GNOME). Next up:
 
-- [ ] Migration helpers: bulk-move notes, rename and merge folders
+- [x] Bulk actions: select many notes, drag them to a folder, undo
+- [ ] Rename and merge folders
 - [ ] Menu bar, preferences, quick open
 - [ ] Release packages
 - [ ] iPhone build

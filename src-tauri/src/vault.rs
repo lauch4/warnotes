@@ -190,11 +190,17 @@ impl Vault {
         Ok((path, text, meta))
     }
 
-    /// Cambia campos del front matter (carpetas, favorito, pin, papelera).
+    /// Cambia campos del front matter (carpetas, favorito, pin, papelera) SIN tocar
+    /// `modified:`: esa fecha es la de la última edición del texto. Organizar no es
+    /// editar (si no, reordenar cientos de notas las dejaría a todas con fecha de hoy,
+    /// y deshacer una acción no dejaría el archivo igual). Si no cambia nada, no escribe.
     pub fn update_fields(&self, id: &str, fields: &[Field]) -> Result<(), String> {
         let (path, text, meta) = self.load_for_edit(id)?;
         let defaults = Defaults { title: &meta.title, created: &meta.created };
-        let new_text = edit::apply(&text, fields, None, &now(), &defaults).map_err(|e| format!("{id}: {e}"))?;
+        let new_text = edit::apply(&text, fields, None, &meta.modified, &defaults).map_err(|e| format!("{id}: {e}"))?;
+        if new_text == text {
+            return Ok(());
+        }
         write_atomic(&path, new_text.as_bytes())
     }
 
@@ -371,9 +377,10 @@ mod tests {
     }
 
     /// Reescribir las mismas carpetas en TODAS las notas de prueba (copia temporal):
-    /// en cada una cambia solo la línea `modified:`; el YAML roto se rechaza intacto.
+    /// el archivo queda igual (a lo sumo se normaliza la línea `modified:` con la misma
+    /// fecha); el YAML roto se rechaza intacto.
     #[test]
-    fn rewriting_same_folders_only_touches_modified() {
+    fn rewriting_same_folders_keeps_the_file() {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/test/notes");
         let tmp = std::env::temp_dir().join(format!("warnotes-rw-{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
@@ -396,12 +403,32 @@ mod tests {
                 assert!(after.ends_with(&before), "{}: body changed", n.id);
                 continue;
             }
-            assert_eq!(after.lines().count(), before.lines().count(), "{}", n.id);
-            let diff: Vec<_> = after.lines().zip(before.lines()).filter(|(a, b)| a != b).collect();
-            assert_eq!(diff.len(), 1, "{}: {diff:?}", n.id);
-            assert!(diff[0].0.starts_with("modified: '"), "{}: {diff:?}", n.id);
+            let again = note::parse(&path, &vault.notes_dir()).unwrap();
+            assert_eq!(again.modified, n.modified, "{}: modified changed", n.id);
+            assert_eq!(again.tags, n.tags, "{}", n.id);
+            if after != before {
+                let diff: Vec<_> = after.lines().zip(before.lines()).filter(|(a, b)| a != b).collect();
+                assert!(diff.len() <= 1, "{}: {diff:?}", n.id);
+                assert!(diff.iter().all(|d| d.0.starts_with("modified: '")), "{}: {diff:?}", n.id);
+            }
             assert_eq!(after.contains("\r\n"), before.contains("\r\n"), "{}: line endings", n.id);
         }
+        fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    /// Mover de carpeta: cambia `tags:`, conserva `modified:` y el cuerpo.
+    #[test]
+    fn moving_folders_keeps_modified_and_body() {
+        let (tmp, vault) = temp_vault("move");
+        let n = vault.scan().into_iter().find(|n| n.id == "Subconsultas.md").unwrap();
+        let path = vault.notes_dir().join(&n.id);
+        let before = fs::read_to_string(&path).unwrap();
+        vault.set_note_folders(&n.id, &["Archivo/SQL".to_string()]).unwrap();
+        let after = note::parse(&path, &vault.notes_dir()).unwrap();
+        assert_eq!(after.tags, vec!["Archivo/SQL".to_string()]);
+        assert_eq!(after.modified, n.modified);
+        let text = fs::read_to_string(&path).unwrap();
+        assert_eq!(note::split_front_matter(&text).1, note::split_front_matter(&before).1);
         fs::remove_dir_all(&tmp).unwrap();
     }
 

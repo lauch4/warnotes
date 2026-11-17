@@ -3,6 +3,8 @@ import { ChevronDown, ChevronRight, Folder, FolderOpen, FolderTree, Inbox, Layer
 import { TAGS_SECTION, type TagNode } from "../lib/tags";
 import { THEMES, type Selection, type ThemeChoice, type Workspace } from "../lib/types";
 import { Menu, type MenuEntry } from "./Menu";
+import { useDroppable } from "@dnd-kit/core";
+import { sidebarFolderDropId } from "../lib/dnd";
 
 export interface SpecialCounts {
   all: number;
@@ -45,17 +47,23 @@ interface RowProps {
   expandable?: boolean;
   open?: boolean;
   onToggle?: () => void;
+  /** Carpeta que recibe notas arrastradas (path del tag). */
+  dropPath?: string;
 }
 
-function Row({ depth = 0, icon, label, count, selected, flash, onClick, expandable, open, onToggle }: RowProps) {
-  const ref = useRef<HTMLDivElement>(null);
+function Row({ depth = 0, icon, label, count, selected, flash, onClick, expandable, open, onToggle, dropPath }: RowProps) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const { setNodeRef, isOver } = useDroppable({ id: dropPath ? sidebarFolderDropId(dropPath) : `nodrop:${label}`, disabled: !dropPath });
   useEffect(() => {
     if (flash) ref.current?.scrollIntoView({ block: "nearest" });
   }, [flash]);
   return (
     <div
-      ref={ref}
-      className={`row${selected ? " selected" : ""}${flash ? " flash" : ""}`}
+      ref={(el) => {
+        ref.current = el;
+        setNodeRef(el);
+      }}
+      className={`row${selected ? " selected" : ""}${flash ? " flash" : ""}${isOver ? " drop-over" : ""}`}
       style={{ paddingLeft: 6 + depth * 14 }}
       onClick={onClick}
       role="button"
@@ -102,6 +110,7 @@ export function Sidebar(props: Props) {
         expandable={node.children.length > 0}
         open={isOpen(node.path)}
         onToggle={() => onToggle(node.path)}
+        dropPath={node.path}
       />
       {isOpen(node.path) && node.children.map((c) => renderTag(c, depth + 1))}
     </div>

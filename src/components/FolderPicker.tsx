@@ -8,8 +8,10 @@ interface Props {
   selected: string[];
   onToggle: (path: string, on: boolean) => void;
   onCreate: (path: string) => void;
-  /** Ir a la carpeta (cierra el selector). */
-  onOpen: (path: string) => void;
+  /** Ir a la carpeta (cierra el selector). Sin esto no se muestra el botón. */
+  onOpen?: (path: string) => void;
+  /** Modo "elegir una" (acciones en bloque): sin tildes; el texto completa "Create X and …". */
+  pickLabel?: string;
 }
 
 /** "Configuración" -> "configuracion": buscar sin importar acentos ni mayúsculas. */
@@ -26,7 +28,7 @@ interface Row {
  * Checklist de todas las carpetas del workspace. Tildar = la nota vive ahí
  * (puede vivir en varias). Escribir filtra; si la carpeta no existe, se crea.
  */
-export function FolderPicker({ tree, selected, onToggle, onCreate, onOpen }: Props) {
+export function FolderPicker({ tree, selected, onToggle, onCreate, onOpen, pickLabel }: Props) {
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => inputRef.current?.focus(), []);
@@ -95,7 +97,7 @@ export function FolderPicker({ tree, selected, onToggle, onCreate, onOpen }: Pro
               onClick={() => onToggle(node.path, !on)}
               title={node.path.split("/").join(" › ")}
             >
-              <span className={`checkbox${on ? " on" : ""}`}>{on && <Check size={11} strokeWidth={3} />}</span>
+              {!pickLabel && <span className={`checkbox${on ? " on" : ""}`}>{on && <Check size={11} strokeWidth={3} />}</span>}
               <Folder size={14} />
               <span className="pick-name">{node.name}</span>
               <button
@@ -109,16 +111,18 @@ export function FolderPicker({ tree, selected, onToggle, onCreate, onOpen }: Pro
               >
                 <Plus size={12} />
               </button>
-              <button
-                className="pick-add"
-                title="Open this folder"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpen(node.path);
-                }}
-              >
-                <ArrowRight size={12} />
-              </button>
+              {onOpen && (
+                <button
+                  className="pick-add"
+                  title="Open this folder"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpen(node.path);
+                  }}
+                >
+                  <ArrowRight size={12} />
+                </button>
+              )}
             </li>
           );
         })}
@@ -133,10 +137,12 @@ export function FolderPicker({ tree, selected, onToggle, onCreate, onOpen }: Pro
           }}
         >
           <FolderPlus size={14} />
-          Create “{typed.split("/").join(" › ")}” and add this note
+          Create “{typed.split("/").join(" › ")}” and {pickLabel ?? "add this note"}
         </button>
       )}
-      <div className="pick-hint">Use / for subfolders · Enter to add · a note can live in many folders</div>
+      <div className="pick-hint">
+        {pickLabel ? "Use / for subfolders · Enter to choose" : "Use / for subfolders · Enter to add · a note can live in many folders"}
+      </div>
     </div>
   );
 }

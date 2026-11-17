@@ -8,11 +8,15 @@ interface Props {
   hits: SearchHit[];
   notesById: Map<string, NoteMeta>;
   selectedId: string | null;
+  /** Selección múltiple (Ctrl/Shift+click, Ctrl+A): para mover resultados en bloque. */
+  multi: Set<string>;
   /** Dónde se está buscando ("All Notes", "KodeKloud › Bash"…). */
   scopeLabel: string;
   /** null = ya se busca en todas las notas. */
   onSearchEverywhere: (() => void) | null;
-  onOpen: (id: string) => void;
+  onOpen: (id: string, mods: { ctrl: boolean; shift: boolean }) => void;
+  /** Seleccionar todos los resultados (para moverlos en bloque). */
+  onSelectAll: () => void;
   /** Click en la carpeta de un resultado: ir a esa carpeta con la nota abierta. */
   onGoToFolder: (id: string, folder: string) => void;
 }
@@ -22,7 +26,7 @@ const clean = (html: string) => DOMPurify.sanitize(html, { ALLOWED_TAGS: ["mark"
 const pretty = (path: string) => path.split("/").filter(Boolean).join(" › ");
 
 /** Resultados: título, dónde vive la nota, fecha de creación y el fragmento donde matcheó. */
-export function SearchResults({ hits, notesById, selectedId, scopeLabel, onSearchEverywhere, onOpen, onGoToFolder }: Props) {
+export function SearchResults({ hits, notesById, selectedId, multi, scopeLabel, onSearchEverywhere, onOpen, onSelectAll, onGoToFolder }: Props) {
   useEffect(() => {
     if (!selectedId) return;
     document
@@ -36,6 +40,11 @@ export function SearchResults({ hits, notesById, selectedId, scopeLabel, onSearc
         <span>
           {hits.length} {hits.length === 1 ? "result" : "results"} in <strong>{scopeLabel}</strong>
         </span>
+        {hits.length > 1 && (
+          <button className="link-button" onClick={onSelectAll} title="Select every result to move them together">
+            Select all
+          </button>
+        )}
         {onSearchEverywhere && (
           <button className="link-button" onClick={onSearchEverywhere}>
             Search everywhere
@@ -55,8 +64,8 @@ export function SearchResults({ hits, notesById, selectedId, scopeLabel, onSearc
               <li
                 key={hit.id}
                 data-note-id={hit.id}
-                className={`result-row${hit.id === selectedId ? " selected" : ""}`}
-                onClick={() => onOpen(hit.id)}
+                className={`result-row${hit.id === selectedId && multi.size === 0 ? " selected" : ""}${multi.has(hit.id) ? " multi" : ""}`}
+                onClick={(e) => onOpen(hit.id, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey })}
               >
                 <div className="result-title">
                   <span className="note-name" dangerouslySetInnerHTML={{ __html: clean(hit.titleHtml) }} />

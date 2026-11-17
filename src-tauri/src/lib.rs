@@ -318,16 +318,62 @@ struct NoteResult {
     vault: VaultInfo,
 }
 
-/// Cambia las carpetas de una nota (= su `tags:` de Notable).
-#[tauri::command]
-fn set_note_folders(state: State<'_, AppState>, id: String, folders: Vec<String>) -> Result<VaultInfo, String> {
+/// Carpetas normalizadas, sin vacías ni repetidas (el orden se respeta).
+fn clean_folders(folders: &[String]) -> Vec<String> {
     let mut clean: Vec<String> = Vec::new();
     for f in folders.iter().map(|f| crate::folders::normalize(f)).filter(|f| !f.is_empty()) {
         if !clean.contains(&f) {
             clean.push(f);
         }
     }
+    clean
+}
+
+/// Cambia las carpetas de una nota (= su `tags:` de Notable).
+#[tauri::command]
+fn set_note_folders(state: State<'_, AppState>, id: String, folders: Vec<String>) -> Result<VaultInfo, String> {
+    let clean = clean_folders(&folders);
     with_vault(&state, |v| v.set_note_folders(&id, &clean)).map(|(_, info)| info)
+}
+
+/// Un cambio de una acción en bloque: carpetas nuevas y/o papelera.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NoteChange {
+    id: String,
+    folders: Option<Vec<String>>,
+    deleted: Option<bool>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BulkResult {
+    vault: VaultInfo,
+    /// Errores por nota ("id: motivo"); las demás se aplicaron igual.
+    failed: Vec<String>,
+}
+
+/// Acciones en bloque (mover/agregar a carpeta, papelera, deshacer). Cada nota se
+/// escribe por separado y de forma atómica; una que falla no frena a las demás.
+#[tauri::command]
+fn update_notes(state: State<'_, AppState>, changes: Vec<NoteChange>) -> Result<BulkResult, String> {
+    let (failed, vault) = with_vault(&state, |v| {
+        let mut failed = Vec::new();
+        for c in &changes {
+            let mut r = Ok(());
+            if let Some(f) = &c.folders {
+                r = v.set_note_folders(&c.id, &clean_folders(f));
+            }
+            if let (Ok(()), Some(d)) = (&r, c.deleted) {
+                r = v.update_fields(&c.id, &[edit::Field::Flag("deleted", d)]);
+            }
+            if let Err(e) = r {
+                failed.push(e);
+            }
+        }
+        Ok(failed)
+    })?;
+    Ok(BulkResult { vault, failed })
 }
 
 /// Favorito, pin y papelera (Move to Trash / Restore): campos del front matter.
@@ -624,6 +670,7 @@ pub fn run() {
             set_list_order,
             search,
             set_note_folders,
+            update_notes,
             set_note_flags,
             save_note,
             rename_note_to_title,

@@ -1,7 +1,8 @@
 // Cliente WebDriver mínimo para probar la app real vía tauri-driver (puerto 4444).
 // Ver scripts/readme.txt. Capturas en $WD_DIR/shots (por defecto /tmp/warnotes-wd).
 // Uso: node wd.mjs start | shot <nombre> | js '<código>' | click '<css>' | type '<css>' '<texto>'
-//      | keys <combo...> (p. ej. ctrl+n, Escape, ArrowDown) | drag '<css>' dx dy | size w h | stop
+//      | keys <combo...> (p. ej. ctrl+n, Escape, ArrowDown) | drag '<css>' dx dy | hold '<css>' dx dy | release
+//      | size w h | stop
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -99,11 +100,36 @@ switch (cmd) {
     console.log("dragged", args[0], dx, dy);
     break;
   }
+  case "hold": {
+    // hold '<css>' dx dy: como drag pero sin soltar (para sacar captura en medio); después "release".
+    const el = await call("POST", `/session/${sid()}/element`, { using: "css selector", value: args[0] });
+    const origin = { [ELEM]: el[ELEM] };
+    const [dx, dy] = [Number(args[1]), Number(args[2])];
+    const steps = [1, 2, 3, 4, 5, 6].map(() => ({ type: "pointerMove", duration: 60, origin: "pointer", x: Math.round(dx / 6), y: Math.round(dy / 6) }));
+    await call("POST", `/session/${sid()}/actions`, {
+      actions: [{
+        type: "pointer", id: "mouse", parameters: { pointerType: "mouse" },
+        actions: [{ type: "pointerMove", duration: 0, origin, x: 0, y: 0 }, { type: "pointerDown", button: 0 }, ...steps],
+      }],
+    });
+    console.log("holding", args[0], dx, dy);
+    break;
+  }
+  case "release": {
+    // release [ctrl]: suelta el mouse de un "hold" (con Ctrl apretado si se pide).
+    const keys = args[0] === "ctrl" ? [{ type: "key", id: "kbd", actions: [{ type: "keyDown", value: KEYS.ctrl }, { type: "pause", duration: 0 }, { type: "keyUp", value: KEYS.ctrl }] }] : [];
+    await call("POST", `/session/${sid()}/actions`, {
+      actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [{ type: "pointerUp", button: 0 }] }, ...keys],
+    });
+    await call("DELETE", `/session/${sid()}/actions`);
+    console.log("released");
+    break;
+  }
   case "stop": {
     if (existsSync(SESSION)) await call("DELETE", `/session/${sid()}`).catch((e) => console.log(String(e)));
     console.log("stopped");
     break;
   }
   default:
-    console.log("usage: start|shot|js|click|type|keys|drag|size|stop");
+    console.log("usage: start|shot|js|click|type|keys|drag|hold|release|size|stop");
 }

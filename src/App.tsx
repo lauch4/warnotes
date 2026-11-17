@@ -1,4 +1,29 @@
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
+} from "@dnd-kit/core";
+import { arrayMove } from "@dnd-kit/sortable";
+import { BulkPanel } from "./components/BulkPanel";
+import { MoveDialog } from "./components/MoveDialog";
+import { badgeAtCursor, collision, dropFolder, isSidebarDrop, parseDragId } from "./lib/dnd";
+import {
+  applyLocally,
+  planFolders,
+  planRemove,
+  planTrash,
+  plural,
+  prettyPath,
+  type FolderMode,
+  type NoteChange,
+  type Plan,
+} from "./lib/bulk";
 import { NoteList } from "./components/NoteList";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { NoteView, type NoteFlag } from "./components/NoteView";
@@ -77,6 +102,22 @@ export default function App() {
   /** Modo edición (como Notable: se mantiene al cambiar de nota). */
   const [editing, setEditing] = useState(false);
   const [split, setSplit] = usePersisted<boolean>("split", false);
+  /** Selección múltiple (ids, en orden de pantalla). Vacía = una sola nota, la abierta. */
+  const [multi, setMulti] = useState<string[]>([]);
+  const multiSet = useMemo(() => new Set(multi), [multi]);
+  /** Punto de partida de Shift+click. */
+  const anchor = useRef<string | null>(null);
+  /** Notas que se están arrastrando. */
+  const [dragging, setDragging] = useState<string[] | null>(null);
+  /** Notas soltadas sobre una carpeta: el popup pregunta mover o agregar. */
+  const [pendingDrop, setPendingDrop] = useState<{ ids: string[]; target: string } | null>(null);
+  /** Última acción en bloque: el aviso ofrece deshacerla (también Ctrl+Z fuera del editor). */
+  const [undo, setUndo] = useState<{ text: string; changes: NoteChange[] } | null>(null);
+  useEffect(() => {
+    if (!undo) return;
+    const t = window.setTimeout(() => setUndo(null), 15000);
+    return () => window.clearTimeout(t);
+  }, [undo]);
   /** Nota recién creada: el editor arranca con "Untitled" seleccionado. */
   const [newNoteId, setNewNoteId] = useState<string | null>(null);
   /** Búsqueda: por defecto dentro de la vista actual; "Search everywhere" la abre a todo. */
@@ -236,6 +277,18 @@ export default function App() {
   useEffect(() => {
     if (searching && hits && visible.length > 0 && !visible.some((n) => n.id === noteId)) setNoteId(visible[0].id);
   }, [searching, hits, visible, noteId, setNoteId]);
+
+  // Cambiar de vista, búsqueda o workspace limpia la selección múltiple.
+  const viewKey = `${active}|${JSON.stringify(selection)}|${query}|${searchAll}`;
+  useEffect(() => setMulti([]), [viewKey]);
+  // Si una nota seleccionada deja de estar visible (se movió, se borró), sale de la selección.
+  useEffect(() => {
+    setMulti((m) => {
+      const ids = new Set(visible.map((n) => n.id));
+      const kept = m.filter((id) => ids.has(id));
+      return kept.length === m.length ? m : kept.length > 1 ? kept : [];
+    });
+  }, [visible]);
 
   const customKeys = useMemo(
     () => new Set(Object.entries(order ?? {}).flatMap(([k, v]) => (v.active ? [k] : []))),
@@ -408,6 +461,160 @@ export default function App() {
     }
   };
 
+  /** Click en una nota: simple abre; Ctrl suma o saca; Shift selecciona el rango. */
+  const selectNote = (id: string, key: string | null, mods: { ctrl: boolean; shift: boolean }) => {
+    const order = visible.map((n) => n.id);
+    if (mods.shift) {
+      const from = anchor.current ?? current?.id ?? id;
+      let a = order.indexOf(from);
+      const b = order.indexOf(id);
+      if (a < 0) a = b;
+      const range = order.slice(Math.min(a, b), Math.max(a, b) + 1);
+      if (range.length > 1) {
+        setMulti(range);
+        return;
+      }
+    } else if (mods.ctrl) {
+      const base = multi.length > 0 ? multi : current ? [current.id] : [];
+      const next = base.includes(id) ? base.filter((x) => x !== id) : [...base, id];
+      anchor.current = id;
+      if (next.length > 1) {
+        setMulti(order.filter((x) => next.includes(x)));
+        return;
+      }
+      setMulti([]);
+      if (next[0]) setNoteId(next[0]);
+      return;
+    }
+    anchor.current = id;
+    setMulti([]);
+    setNoteId(id);
+    setCurrentKey(key);
+  };
+
+  /** Vista "desde la que" se mueven las notas: la búsqueda en todas las notas cuenta como All. */
+  const view: Selection = searching ? scope : selection;
+  const viewLabel =
+    view.kind === "tag"
+      ? prettyPath(view.path)
+      : { all: "All Notes", favorites: "Favorites", untagged: "All Notes", trash: "Trash" }[view.kind];
+  const notesFor = (ids: string[]) => ids.flatMap((id) => notesById.get(id) ?? []);
+
+  /** Aplica un plan (UI optimista), avisa fallas parciales y deja la acción lista para deshacer. */
+  const runPlan = async (plan: Plan, text: string | null) => {
+    if (!vault) return;
+    if (plan.apply.length === 0) {
+      setNotice("Nothing to change: they're already there.");
+      return;
+    }
+    const prev = vault;
+    setVault((v) => v && { ...v, notes: applyLocally(v.notes, plan.apply) });
+    setMulti([]);
+    try {
+      const r = await api.updateNotes(plan.apply);
+      setVault(r.vault);
+      if (r.failed.length > 0) {
+        setError(`${plural(r.failed.length, "note")} could not be changed:\n${r.failed.slice(0, 5).join("\n")}`);
+      }
+      if (text) {
+        setNotice(null);
+        setUndo({ text, changes: plan.undo });
+      } else {
+        setUndo(null);
+        setNotice("Undone.");
+      }
+    } catch (e) {
+      setVault(prev);
+      setError(String(e));
+    }
+  };
+
+  const changeFolders = (ids: string[], target: string, mode: FolderMode) => {
+    const plan = planFolders(notesFor(ids), target, mode, view);
+    const verb = mode === "move" ? "Moved" : "Added";
+    void runPlan(plan, `${verb} ${plural(plan.apply.length, "note")} to ${prettyPath(target)}`);
+  };
+  const removeFromView = (ids: string[]) => {
+    const plan = planRemove(notesFor(ids), view);
+    void runPlan(plan, `Removed ${plural(plan.apply.length, "note")} from ${viewLabel}`);
+  };
+  const trashMany = (ids: string[], deleted: boolean) => {
+    const plan = planTrash(notesFor(ids), deleted);
+    void runPlan(plan, `${deleted ? "Moved" : "Restored"} ${plural(plan.apply.length, "note")} ${deleted ? "to Trash" : "from Trash"}`);
+  };
+  const undoLast = () => {
+    if (undo) void runPlan({ apply: undo.changes, undo: [] }, null);
+  };
+
+  /** Carpeta nueva (vacía) en `.warnotes/folders.json`; queda visible y resaltada en el sidebar. */
+  const createFolder = async (path: string): Promise<boolean> => {
+    const p = normTag(path);
+    if (!p) return false;
+    const fold = (x: string) => x.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+    const all: string[] = [];
+    const walk = (nodes: typeof tree) => nodes.forEach((n) => (all.push(n.path), walk(n.children)));
+    walk(tree);
+    const existing = all.find((x) => fold(x) === fold(p));
+    if (!existing) {
+      try {
+        const info = await api.createFolder(p);
+        setVault((v) => v && { ...v, folders: info.folders });
+      } catch (e) {
+        setError(String(e));
+        return false;
+      }
+    }
+    setExpanded((prev) => [...new Set([...prev, TAGS_SECTION, ...ancestorsOf(existing ?? p)])]);
+    setFlash({ kind: "tag", id: existing ?? p });
+    return true;
+  };
+  /** Botón de carpeta nueva de la lista: dentro de la carpeta que estás viendo. */
+  const newFolderHere = (name: string) => {
+    const base = selection.kind === "tag" ? selection.path : "";
+    const clean = normTag(name);
+    return createFolder(base && clean ? `${base}/${clean}` : clean);
+  };
+
+  // Arrastrar: una nota, o toda la selección si la nota arrastrada está en ella.
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  const expandTimer = useRef<number | undefined>(undefined);
+  const onDragStart = ({ active }: DragStartEvent) => {
+    const { noteId: id } = parseDragId(String(active.id));
+    setDragging(multi.includes(id) ? multi : [id]);
+  };
+  // Pasar un rato sobre una carpeta cerrada la abre (para llegar a subcarpetas).
+  const onDragOver = ({ over }: DragOverEvent) => {
+    window.clearTimeout(expandTimer.current);
+    const f = over ? dropFolder(over.id) : null;
+    if (!f || !over) return;
+    const sidebar = isSidebarDrop(over.id);
+    if (sidebar ? expanded.includes(f) : treeExpanded.includes(f)) return;
+    if (!findNode(tree, f)?.children.length) return;
+    expandTimer.current = window.setTimeout(() => {
+      if (sidebar) setExpanded((prev) => [...new Set([...prev, f])]);
+      else setTreeExpanded((prev) => [...new Set([...prev, f])]);
+    }, 700);
+  };
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    window.clearTimeout(expandTimer.current);
+    const ids = dragging ?? [];
+    setDragging(null);
+    if (!over || ids.length === 0) return;
+    const target = dropFolder(over.id);
+    if (target !== null) {
+      setPendingDrop({ ids, target });
+      return;
+    }
+    // Sobre otra nota: reordenar (solo una nota, dentro de su carpeta).
+    if (ids.length > 1 || active.id === over.id) return;
+    const a = parseDragId(String(active.id));
+    const b = parseDragId(String(over.id));
+    if (a.orderKey !== b.orderKey) return;
+    const list = rows.flatMap((r) => (r.kind === "note" && r.orderKey === a.orderKey ? [r.note.id] : []));
+    saveOrder(a.orderKey, arrayMove(list, list.indexOf(a.noteId), list.indexOf(b.noteId)), true);
+  };
+  const draggedNotes = dragging ? notesFor(dragging) : [];
+
   /** Resultado de agregar adjuntos: actualiza el vault y avisa errores. */
   const attachResult = async (p: Promise<AttachResult>): Promise<AttachResult | null> => {
     try {
@@ -491,6 +698,24 @@ export default function App() {
         (el instanceof HTMLElement && el.isContentEditable)
       )
         return;
+      if (pendingDrop) return;
+      // Ctrl+A: seleccionar todas las notas visibles (o resultados).
+      if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === "KeyA") {
+        e.preventDefault();
+        if (visible.length > 1) setMulti(visible.map((n) => n.id));
+        return;
+      }
+      // Ctrl+Z (fuera del editor): deshacer la última acción en bloque.
+      if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === "KeyZ" && undo) {
+        e.preventDefault();
+        undoLast();
+        return;
+      }
+      if (e.key === "Escape" && multi.length > 0) {
+        e.preventDefault();
+        setMulti([]);
+        return;
+      }
       // Alt+← : la raíz del árbol sube al tag padre.
       if (e.altKey && e.key === "ArrowLeft" && selection.kind === "tag") {
         e.preventDefault();
@@ -517,6 +742,7 @@ export default function App() {
       }
       // ↑/↓ : recorrer las notas visibles.
       if (visible.length === 0) return;
+      setMulti([]);
       const i = current ? visible.findIndex((n) => n.id === current.id) : -1;
       const j = down ? Math.min(i + 1, visible.length - 1) : Math.max(i - 1, 0);
       setNoteId(visible[j].id);
@@ -524,7 +750,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [rows, visible, current, currentKey, selection, goToTag, saveOrder, setNoteId, setLayout, newNote, setUiZoom]);
+  }, [rows, visible, current, currentKey, selection, goToTag, saveOrder, setNoteId, setLayout, newNote, setUiZoom, pendingDrop, undo, multi, undoLast]);
 
   /** Buscador: escribir, ↑/↓ entre resultados, Enter abre el primero, Escape limpia. */
   const onQuery = (q: string) => {
@@ -547,7 +773,11 @@ export default function App() {
   };
 
   /** Abrir un resultado: la nota a la derecha y su carpeta resaltada en el sidebar. */
-  const openResult = (id: string) => {
+  const openResult = (id: string, mods: { ctrl: boolean; shift: boolean }) => {
+    if (mods.ctrl || mods.shift || multi.length > 0) {
+      selectNote(id, null, mods);
+      if (mods.ctrl || mods.shift) return;
+    }
     setNoteId(id);
     setCurrentKey(null);
     const folder = notesById.get(id)?.tags[0];
@@ -636,6 +866,17 @@ export default function App() {
 
   return (
     <div className="app" style={{ gridTemplateColumns: columns }}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={collision}
+        onDragStart={onDragStart}
+        onDragOver={onDragOver}
+        onDragEnd={onDragEnd}
+        onDragCancel={() => {
+          window.clearTimeout(expandTimer.current);
+          setDragging(null);
+        }}
+      >
       {showSidebar && (
         <Sidebar
           tree={tree}
@@ -672,15 +913,12 @@ export default function App() {
           rows={rows}
           tree={inTree}
           selectedId={current?.id ?? null}
+          multi={multiSet}
           flashId={flash?.kind === "note" ? flash.id : null}
-          onSelectNote={(id, key) => {
-            setNoteId(id);
-            setCurrentKey(key);
-          }}
+          onSelectNote={selectNote}
           onToggleFolder={toggleTreeFolder}
           sort={!inTree && flatStored?.active ? CUSTOM : sort}
           onSort={onSort}
-          onReorder={(key, ids) => saveOrder(key, ids, true)}
           customKeys={customKeys}
           onResetOrder={(key) => saveOrder(key, order?.[key]?.ids ?? [], false)}
           hasCustomInView={viewCustomKeys.length > 0}
@@ -688,6 +926,8 @@ export default function App() {
           flat={hasSubfolders ? flat : null}
           onFlat={setFlat}
           onNewNote={() => void newNote()}
+          newFolderParent={selection.kind === "tag" ? selection.path : null}
+          onNewFolder={newFolderHere}
           query={query}
           onQuery={onQuery}
           onSearchKeyDown={onSearchKeyDown}
@@ -699,16 +939,39 @@ export default function App() {
                 hits={hits}
                 notesById={notesById}
                 selectedId={current?.id ?? null}
+                multi={multiSet}
                 scopeLabel={scopeLabel}
                 onSearchEverywhere={scope.kind === "all" ? null : () => setSearchAll(true)}
                 onOpen={openResult}
+                onSelectAll={() => setMulti(visible.map((n) => n.id))}
                 onGoToFolder={goToResultFolder}
               />
             )
           }
         />
       )}
-      {current ? (
+      <DragOverlay dropAnimation={null} modifiers={[badgeAtCursor]}>
+        {dragging && (
+          <div className="drag-badge">
+            {draggedNotes.length === 1 ? draggedNotes[0].title : plural(draggedNotes.length, "note")}
+          </div>
+        )}
+      </DragOverlay>
+      </DndContext>
+      {multi.length > 1 ? (
+        <BulkPanel
+          notes={notesFor(multi)}
+          view={view}
+          viewLabel={viewLabel}
+          tree={tree}
+          toolbarStart={toggles}
+          onFolders={(target, mode) => changeFolders(multi, target, mode)}
+          onCreateFolder={createFolder}
+          onRemoveFromView={() => removeFromView(multi)}
+          onTrash={(deleted) => trashMany(multi, deleted)}
+          onClear={() => setMulti([])}
+        />
+      ) : current ? (
         <NoteView
           key={current.id}
           note={current}
@@ -768,8 +1031,32 @@ export default function App() {
         folders={folderCount}
         editing={editing}
         devBuild={startup?.devBuild ?? false}
-        note={current}
+        note={multi.length > 1 ? null : current}
       />
+      {pendingDrop && (
+        <MoveDialog
+          notes={notesFor(pendingDrop.ids)}
+          target={pendingDrop.target}
+          view={view}
+          viewLabel={viewLabel}
+          onChoose={(mode) => {
+            changeFolders(pendingDrop.ids, pendingDrop.target, mode);
+            setPendingDrop(null);
+          }}
+          onCancel={() => setPendingDrop(null)}
+        />
+      )}
+      {undo && !error && (
+        <div className="toast ok undo-toast">
+          <span>{undo.text}</span>
+          <button className="link-button" onClick={undoLast} title="Ctrl+Z">
+            Undo
+          </button>
+          <button className="tb" onClick={() => setUndo(null)} title="Dismiss">
+            ×
+          </button>
+        </div>
+      )}
       {customizing && <ThemeCustomizer value={custom} onChange={setCustom} onClose={() => setCustomizing(false)} />}
       {notice && (
         <div className="toast ok" onClick={() => setNotice(null)} title="Click to dismiss">
