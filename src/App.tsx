@@ -23,6 +23,7 @@ import { MoveDialog } from "./components/MoveDialog";
 import { badgeAtCursor, collision, dropFolder, isSidebarDrop, parseDragId } from "./lib/dnd";
 import {
   applyLocally,
+  skippedNote,
   planFolders,
   planRemove,
   planTrash,
@@ -583,7 +584,8 @@ export default function App() {
   const runPlan = async (plan: Plan, text: string | null) => {
     if (!vault) return;
     if (plan.apply.length === 0) {
-      setNotice("Nothing to change: they're already there.");
+      if (plan.skipped.length > 0) setError(`Nothing changed${skippedNote(plan.skipped)}.`);
+      else setNotice("Nothing to change: they're already there.");
       return;
     }
     const prev = vault;
@@ -597,7 +599,7 @@ export default function App() {
       }
       if (text) {
         setNotice(null);
-        setUndo({ text, changes: plan.undo });
+        setUndo({ text: text + skippedNote(plan.skipped), changes: plan.undo });
       } else {
         setUndo(null);
         setNotice("Undone.");
@@ -622,7 +624,7 @@ export default function App() {
     void runPlan(plan, `${deleted ? "Moved" : "Restored"} ${plural(plan.apply.length, "note")} ${deleted ? "to Trash" : "from Trash"}`);
   };
   const undoLast = () => {
-    if (undo) void runPlan({ apply: undo.changes, undo: [] }, null);
+    if (undo) void runPlan({ apply: undo.changes, undo: [], skipped: [] }, null);
   };
 
   /** Carpeta nueva (vacía) en `.warnotes/folders.json`; queda visible y resaltada en el sidebar. */

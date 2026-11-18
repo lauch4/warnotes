@@ -41,10 +41,18 @@ const sameList = (a: string[], b: string[]) => a.length === b.length && a.every(
 export interface Plan {
   apply: NoteChange[];
   undo: NoteChange[];
+  /** Títulos de notas con front matter roto: no se tocan (son de solo lectura hasta arreglarlas). */
+  skipped: string[];
 }
 
-export function planFolders(notes: NoteMeta[], target: string, mode: FolderMode, view: Selection): Plan {
-  const plan: Plan = { apply: [], undo: [] };
+/** Las notas con YAML roto quedan afuera de cualquier acción: el backend igual se negaría. */
+function split(notes: NoteMeta[]): { ok: NoteMeta[]; skipped: string[] } {
+  return { ok: notes.filter((n) => !n.metadataError), skipped: notes.filter((n) => n.metadataError).map((n) => n.title) };
+}
+
+export function planFolders(all: NoteMeta[], target: string, mode: FolderMode, view: Selection): Plan {
+  const { ok: notes, skipped } = split(all);
+  const plan: Plan = { apply: [], undo: [], skipped };
   for (const n of notes) {
     const next = nextFolders(n, target, mode, view);
     if (sameList(next, n.tags.map(normTag))) continue;
@@ -55,8 +63,9 @@ export function planFolders(notes: NoteMeta[], target: string, mode: FolderMode,
 }
 
 /** "Remove from P": la nota deja P y sus subcarpetas (las demás carpetas quedan). */
-export function planRemove(notes: NoteMeta[], view: Selection): Plan {
-  const plan: Plan = { apply: [], undo: [] };
+export function planRemove(all: NoteMeta[], view: Selection): Plan {
+  const { ok: notes, skipped } = split(all);
+  const plan: Plan = { apply: [], undo: [], skipped };
   if (view.kind !== "tag") return plan;
   for (const n of notes) {
     const left = new Set(foldersLeft(n, view));
@@ -67,12 +76,21 @@ export function planRemove(notes: NoteMeta[], view: Selection): Plan {
   return plan;
 }
 
-export function planTrash(notes: NoteMeta[], deleted: boolean): Plan {
+export function planTrash(all: NoteMeta[], deleted: boolean): Plan {
+  const { ok: notes, skipped } = split(all);
   const changed = notes.filter((n) => n.deleted !== deleted);
   return {
     apply: changed.map((n) => ({ id: n.id, deleted })),
     undo: changed.map((n) => ({ id: n.id, deleted: !deleted })),
+    skipped,
   };
+}
+
+/** " · skipped “YAML roto” (broken front matter)" para el aviso. */
+export function skippedNote(skipped: string[]): string {
+  if (skipped.length === 0) return "";
+  const who = skipped.length === 1 ? `“${skipped[0]}”` : plural(skipped.length, "note");
+  return ` · skipped ${who}: broken front matter, fix it first`;
 }
 
 /** Aplica el plan en memoria (UI optimista mientras escribe el backend). */

@@ -717,7 +717,15 @@ export function NoteView(props: Props) {
         <div className="note-notices">
           {locked && (
             <span className="warn">
-              <AlertTriangle size={13} /> The front matter isn't valid YAML: read-only until it's fixed.
+              <AlertTriangle size={13} />
+              <span>
+                The front matter (the block between the --- lines at the top) isn't valid YAML, so this note is
+                read-only and WarNotes won't change it.{" "}
+                <button className="link-button" onClick={() => api.openNoteExternal(note.id).catch((e) => props.onError(String(e)))}>
+                  Open it in your editor to fix it
+                </button>{" "}
+                (it reloads here by itself).
+              </span>
             </span>
           )}
           {note.deleted && (
