@@ -742,11 +742,10 @@ export default function App() {
       input?.select();
     });
   }, [setLayout]);
-  const openCustomize = () => {
-    // El perfil arranca desde el tema que estás usando, y se ve en vivo.
+  /** Tarjeta "Custom" de Preferences: el perfil arranca desde el tema que estás usando. */
+  const startCustom = () => {
     if (theme !== "custom") setCustom((c) => ({ ...c, base: theme }));
     setTheme("custom");
-    setPrefsTab("appearance");
   };
   /** Quit: guarda lo pendiente y cierra (el cierre pasa por onCloseRequested, que vuelve a guardar: no pasa nada). */
   const quit = useCallback(async () => {
@@ -1051,8 +1050,7 @@ export default function App() {
         { kind: "header", label: "Theme" },
         ...THEMES.map((t) => item(t.label, () => setTheme(t.id), { checked: theme === t.id })),
         item(`Custom — ${customLabel}`, () => setTheme("custom"), { checked: theme === "custom" }),
-        item("Customize…", openCustomize),
-        item("Fonts…", () => setPrefsTab("fonts")),
+        item("Customize…", () => setPrefsTab("appearance")),
       ],
     },
     {
@@ -1100,8 +1098,7 @@ export default function App() {
           theme={theme}
           customLabel={customLabel}
           onTheme={setTheme}
-          onCustomize={openCustomize}
-          onFonts={() => setPrefsTab("fonts")}
+          onCustomize={() => setPrefsTab("appearance")}
         />
       )}
       {showList && (
@@ -1273,7 +1270,7 @@ export default function App() {
           onPrefs={setPrefs}
           theme={theme}
           onTheme={setTheme}
-          onStartCustom={openCustomize}
+          onStartCustom={startCustom}
           custom={custom}
           customLabel={customLabel}
           onCustom={setCustom}

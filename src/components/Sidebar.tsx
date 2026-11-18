@@ -32,7 +32,6 @@ interface Props {
   customLabel: string;
   onTheme: (t: ThemeChoice) => void;
   onCustomize: () => void;
-  onFonts: () => void;
 }
 
 const ICON = 15;
@@ -211,8 +210,7 @@ export function Sidebar(props: Props) {
               onSelect: () => props.onTheme("custom"),
             },
             { kind: "separator" },
-            { kind: "item", label: "Fonts…", title: "Text and code fonts, note size", onSelect: props.onFonts },
-            { kind: "item", label: "Customize…", title: "Your own colors, starting from the current theme", onSelect: props.onCustomize },
+            { kind: "item", label: "Customize…", title: "Preferences: themes, your own colors, fonts and sizes", onSelect: props.onCustomize },
           ]}
           button={<Palette size={15} />}
         />
