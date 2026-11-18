@@ -8,7 +8,13 @@ export type DropAction = "ask" | FolderMode;
 export interface Prefs {
   /** Soltar notas sobre una carpeta: preguntar, mover siempre o agregar siempre. */
   dropAction: DropAction;
+  /** Fuentes (ids de lib/fonts.ts), para cualquier tema. Ausente o "" = la del tema. */
+  fontText?: string;
+  fontCode?: string;
 }
+
+/** Pestañas de la ventana de Preferences. */
+export type PrefsTab = "general" | "appearance" | "fonts" | "shortcuts";
 
 export const DEFAULT_PREFS: Prefs = { dropAction: "ask" };
 

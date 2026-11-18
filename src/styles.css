@@ -1858,10 +1858,10 @@ body.resizing * {
   letter-spacing: 0.02em;
 }
 
-.customizer h5 {
-  margin: 10px 0 6px;
-  font-size: 11px;
-  font-weight: 500;
+.prefs h5 {
+  margin: 18px 0 8px;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--text-muted);
 }
 
@@ -2393,8 +2393,171 @@ body:has(.drag-badge) * {
 
 /* ========================= Preferences / atajos / about ========================= */
 
+/* Preferences: pestañas a la izquierda, cada sección con lugar de sobra. */
 .prefs {
-  width: min(560px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  width: min(900px, calc(100vw - 32px));
+  height: min(660px, calc(100vh - 48px));
+  overflow: hidden;
+}
+
+.prefs-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.prefs-tabs {
+  flex-shrink: 0;
+  width: 180px;
+  padding: 10px 8px;
+  border-right: 1px solid var(--border);
+  background: var(--sidebar-bg);
+}
+
+.prefs-tab {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 10px;
+  margin-bottom: 2px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.prefs-tab:hover {
+  background: var(--hover-bg);
+}
+
+.prefs-tab.active {
+  background: var(--selected-bg);
+  color: var(--selected-fg);
+  border-color: var(--selected-border);
+}
+
+.prefs-content {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 18px 24px 28px;
+}
+
+.prefs-content h3 {
+  margin: 0 0 4px;
+  font-size: 17px;
+  color: var(--heading);
+}
+
+.prefs-content > p.muted {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+}
+
+.prefs-content .pref-sub {
+  margin: 26px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+}
+
+.custom-editor > p.muted {
+  margin: -4px 0 8px;
+  font-size: 12px;
+}
+
+.reset-colors {
+  margin-top: 14px;
+}
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px;
+}
+
+.theme-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--btn-border);
+  border-radius: var(--radius);
+  background: var(--main-bg);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.theme-card:hover {
+  border-color: var(--accent);
+}
+
+.theme-card.selected {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* Miniatura de un tema: sidebar + barra + nota. */
+.theme-mini {
+  display: flex;
+  width: 100%;
+  height: 74px;
+  margin-bottom: 4px;
+  overflow: hidden;
+  border: 1px solid rgba(127, 127, 127, 0.35);
+  border-radius: 3px;
+}
+
+.tm-side {
+  width: 26%;
+}
+
+.tm-body {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tm-bar {
+  height: 14px;
+  margin-bottom: 4px;
+}
+
+.tm-line {
+  height: 4px;
+  width: 70%;
+  margin-left: 9px;
+  border-radius: 2px;
+  opacity: 0.55;
+}
+
+.tm-line.tm-title {
+  width: 50%;
+  height: 6px;
+  opacity: 0.9;
+}
+
+.tm-line.short {
+  width: 40%;
+}
+
+.tm-accent {
+  position: absolute;
+  left: 9px;
+  bottom: 8px;
+  width: 22px;
+  height: 6px;
+  border-radius: 2px;
 }
 
 .pref-choices {
@@ -2461,10 +2624,6 @@ body:has(.drag-badge) * {
 
 .move-remember small {
   color: var(--text-muted);
-}
-
-.shortcuts {
-  width: min(860px, calc(100vw - 32px));
 }
 
 .shortcuts-grid {
@@ -2561,4 +2720,9 @@ body:has(.drag-badge) * {
   .folder-button {
     max-width: 110px;
   }
+}
+
+/* Botón de tema del pie del sidebar: solo ícono. */
+.theme-menu .menu-trigger.icon-only {
+  padding: 0 7px;
 }

@@ -74,14 +74,76 @@ export type Theme = "warnotes" | "war" | "dark" | "light" | "aero" | "aero-dark"
 /** Lo que se elige en el menú: un tema fijo o el perfil Custom (base + paleta). */
 export type ThemeChoice = Theme | "custom";
 
-export const THEMES: { id: Theme; label: string }[] = [
-  { id: "warnotes", label: "Default" },
-  { id: "war", label: "War" },
-  { id: "dark", label: "Dark" },
-  { id: "light", label: "Light" },
-  { id: "aero", label: "Aero" },
-  { id: "aero-dark", label: "Aero Dark" },
-  { id: "og", label: "OG" },
+/** Colores para la miniatura de cada tema en Preferences (copiados de styles.css). */
+export interface ThemePreview {
+  sidebar: string;
+  toolbar: string;
+  main: string;
+  text: string;
+  accent: string;
+}
+
+export const THEMES: { id: Theme; label: string; hint: string; preview: ThemePreview }[] = [
+  {
+    id: "warnotes",
+    label: "Default",
+    hint: "Graphite and amber, like an equipment panel",
+    preview: { sidebar: "#0d0f10", toolbar: "#111315", main: "#131517", text: "#c4cacf", accent: "#d9a21b" },
+  },
+  {
+    id: "war",
+    label: "War",
+    hint: "Desert camo: sand, khaki and olive drab",
+    preview: { sidebar: "#c4b388", toolbar: "#cbbb91", main: "#e2d6b5", text: "#2c3122", accent: "#4b5320" },
+  },
+  {
+    id: "dark",
+    label: "Dark",
+    hint: "Neutral dark for long reading",
+    preview: { sidebar: "#181818", toolbar: "#1b1b1b", main: "#222222", text: "#d6d6d6", accent: "#f0912f" },
+  },
+  {
+    id: "light",
+    label: "Light",
+    hint: "Neutral light",
+    preview: { sidebar: "#ebebeb", toolbar: "#f2f2f2", main: "#ffffff", text: "#222222", accent: "#dd7712" },
+  },
+  {
+    id: "aero",
+    label: "Aero",
+    hint: "Glossy blue, late-2000s desktop",
+    preview: {
+      sidebar: "linear-gradient(180deg, #f6faff 0%, #e4eefa 100%)",
+      toolbar: "linear-gradient(180deg, #fdfeff 0%, #eef3fa 45%, #dde7f4 46%, #e7eff9 100%)",
+      main: "#ffffff",
+      text: "#1b1b1b",
+      accent: "#2b7de1",
+    },
+  },
+  {
+    id: "aero-dark",
+    label: "Aero Dark",
+    hint: "Dark glass, bright blue",
+    preview: {
+      sidebar: "linear-gradient(180deg, #1b2735 0%, #0f1720 100%)",
+      toolbar: "linear-gradient(180deg, #5a6f88 0%, #34465d 45%, #1d2b3c 46%, #26374c 100%)",
+      main: "#141c26",
+      text: "#dfe8f3",
+      accent: "#4aa3ff",
+    },
+  },
+  {
+    id: "og",
+    label: "OG",
+    hint: "Orange on black, old school",
+    preview: {
+      sidebar: "linear-gradient(180deg, #1c1c1c 0%, #0d0d0d 100%)",
+      toolbar: "linear-gradient(180deg, #4d4d4d 0%, #2c2c2c 48%, #121212 50%, #1e1e1e 100%)",
+      main: "#151515",
+      text: "#ececec",
+      accent: "#ff8c00",
+    },
+  },
 ];
 
 export type SortKey = "created" | "modified" | "title" | "custom";

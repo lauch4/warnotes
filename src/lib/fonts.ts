@@ -42,3 +42,13 @@ export const CODE_FONTS: FontChoice[] = [
 ];
 
 export const findFont = (list: FontChoice[], id: string | undefined) => list.find((f) => f.id === id);
+
+/** Variables CSS de las fuentes elegidas (vacío = las del tema). */
+export function fontVars(text: string | undefined, code: string | undefined): Record<string, string> {
+  const vars: Record<string, string> = {};
+  const t = findFont(TEXT_FONTS, text);
+  const c = findFont(CODE_FONTS, code);
+  if (t) vars["--font-ui"] = t.family;
+  if (c) vars["--font-mono"] = c.family;
+  return vars;
+}

@@ -13,9 +13,8 @@ import { arrayMove } from "@dnd-kit/sortable";
 import { BulkPanel } from "./components/BulkPanel";
 import { MenuBar, type BarItem, type BarMenu } from "./components/MenuBar";
 import { Preferences } from "./components/Preferences";
-import { Shortcuts } from "./components/Shortcuts";
 import { About } from "./components/About";
-import { DEFAULT_PREFS, withDefaults, type Prefs } from "./lib/prefs";
+import { DEFAULT_PREFS, withDefaults, type Prefs, type PrefsTab } from "./lib/prefs";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { fitLayout } from "./lib/layout";
 import { Plus } from "lucide-react";
@@ -41,9 +40,8 @@ import { Sidebar, type SpecialCounts } from "./components/Sidebar";
 import { Welcome } from "./components/Welcome";
 import { SearchResults } from "./components/SearchResults";
 import { StatusBar } from "./components/StatusBar";
-import { ThemeCustomizer } from "./components/ThemeCustomizer";
 import { DEFAULT_CUSTOM, PALETTES, PALETTE_VARS, customVars, type CustomTheme } from "./lib/palettes";
-import { TEXT_FONTS, findFont } from "./lib/fonts";
+import { fontVars } from "./lib/fonts";
 import { api, type AttachResult } from "./lib/api";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { NOTE_FONT, UI_ZOOM, clampFont, clampZoom } from "./components/TextSize";
@@ -133,7 +131,9 @@ export default function App() {
   const prefs = withDefaults(storedPrefs);
   /** Barra de menú: menú abierto; diálogos de Preferences, atajos y About. */
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<"prefs" | "shortcuts" | "about" | null>(null);
+  /** Preferences abierto en una pestaña (null = cerrado); About aparte. */
+  const [prefsTab, setPrefsTab] = useState<PrefsTab | null>(null);
+  const [about, setAbout] = useState(false);
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   /** Guarda la nota que se está editando (lo registra NoteView): se llama antes de cerrar. */
   const flushRef = useRef<(() => Promise<void>) | null>(null);
@@ -181,7 +181,6 @@ export default function App() {
   }, [fit.autoList, setLayout]);
   const [theme, setTheme] = usePersisted<ThemeChoice>("theme", "warnotes");
   const [custom, setCustom] = usePersisted<CustomTheme>("customTheme", DEFAULT_CUSTOM);
-  const [customizing, setCustomizing] = useState(false);
   // Tamaño del texto de las notas (px) y zoom de toda la interfaz (como Ctrl+= de Notable).
   const [noteFont, setNoteFont] = usePersisted<number>("noteFont", NOTE_FONT.default);
   const [uiZoom, setUiZoom] = usePersisted<number>("uiZoom", UI_ZOOM.default);
@@ -191,24 +190,29 @@ export default function App() {
   useEffect(() => {
     getCurrentWebview().setZoom(clampZoom(uiZoom)).catch(console.error);
   }, [uiZoom]);
-  // Tema = base (atributo data-theme) + colores del perfil Custom como variables en línea.
-  // Las variables se guardan para que index.html las aplique antes del primer render.
+  // Las fuentes eran parte del tema Custom; ahora son de Preferences (para cualquier tema).
+  useEffect(() => {
+    if (storedPrefs.fontText === undefined && storedPrefs.fontCode === undefined && (custom.fontText || custom.fontCode)) {
+      setPrefs({ ...withDefaults(storedPrefs), fontText: custom.fontText ?? "", fontCode: custom.fontCode ?? "" });
+    }
+  }, [storedPrefs, custom.fontText, custom.fontCode, setPrefs]);
+  // Tema = base (atributo data-theme) + colores del perfil Custom + fuentes elegidas, como
+  // variables en línea. Se guardan para que index.html las aplique antes del primer render.
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = theme === "custom" ? custom.base : theme;
     for (const v of PALETTE_VARS) root.style.removeProperty(v);
-    const vars = theme === "custom" ? customVars(custom) : {};
+    const vars = { ...(theme === "custom" ? customVars(custom) : {}), ...fontVars(prefs.fontText, prefs.fontCode) };
     for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
     try {
       localStorage.setItem("warnotes:themeVars", JSON.stringify(vars));
     } catch {
       /* sin storage: se recalcula al abrir */
     }
-  }, [theme, custom]);
+  }, [theme, custom, prefs.fontText, prefs.fontCode]);
   const customLabel = [
     THEMES.find((t) => t.id === custom.base)?.label ?? custom.base,
     PALETTES.find((p) => p.id === custom.palette)?.label,
-    findFont(TEXT_FONTS, custom.fontText)?.label,
     Object.keys(custom.overrides).length ? "tweaks" : undefined,
   ]
     .filter(Boolean)
@@ -742,8 +746,7 @@ export default function App() {
     // El perfil arranca desde el tema que estás usando, y se ve en vivo.
     if (theme !== "custom") setCustom((c) => ({ ...c, base: theme }));
     setTheme("custom");
-    setDialog(null);
-    setCustomizing(true);
+    setPrefsTab("appearance");
   };
   /** Quit: guarda lo pendiente y cierra (el cierre pasa por onCloseRequested, que vuelve a guardar: no pasa nada). */
   const quit = useCallback(async () => {
@@ -774,12 +777,12 @@ export default function App() {
       }
       if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === "Comma") {
         e.preventDefault();
-        setDialog("prefs");
+        setPrefsTab("general");
         return;
       }
       if (e.key === "F1" || (e.ctrlKey && !e.altKey && e.code === "Slash" && !editable)) {
         e.preventDefault();
-        setDialog("shortcuts");
+        setPrefsTab("shortcuts");
         return;
       }
       if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === "KeyQ") {
@@ -788,7 +791,7 @@ export default function App() {
         return;
       }
       // Con un menú o un diálogo abierto, el resto de los atajos no corre por detrás.
-      if (menuOpen || dialog || customizing) return;
+      if (menuOpen || prefsTab || about) return;
       // Mostrar/ocultar columnas: atajos de Notable (funcionan aunque haya un input con foco).
       if (e.ctrlKey && e.altKey) {
         const run = (f: () => void) => {
@@ -878,7 +881,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [rows, visible, current, currentKey, selection, goToTag, saveOrder, setNoteId, setLayout, newNote, setUiZoom, pendingDrop, undo, multi, undoLast, menuOpen, dialog, customizing, quit, focusSearch, toggleSidebar, toggleList]);
+  }, [rows, visible, current, currentKey, selection, goToTag, saveOrder, setNoteId, setLayout, newNote, setUiZoom, pendingDrop, undo, multi, undoLast, menuOpen, prefsTab, about, quit, focusSearch, toggleSidebar, toggleList]);
 
   /** Buscador: escribir, ↑/↓ entre resultados, Enter abre el primero, Escape limpia. */
   const onQuery = (q: string) => {
@@ -1000,7 +1003,7 @@ export default function App() {
         sep,
         item("Add Workspace…", addWorkspace),
         sep,
-        item("Preferences…", () => setDialog("prefs"), { keys: "Ctrl+," }),
+        item("Preferences…", () => setPrefsTab("general"), { keys: "Ctrl+," }),
         sep,
         item("Quit", () => void quit(), { keys: "Ctrl+Q" }),
       ],
@@ -1049,13 +1052,14 @@ export default function App() {
         ...THEMES.map((t) => item(t.label, () => setTheme(t.id), { checked: theme === t.id })),
         item(`Custom — ${customLabel}`, () => setTheme("custom"), { checked: theme === "custom" }),
         item("Customize…", openCustomize),
+        item("Fonts…", () => setPrefsTab("fonts")),
       ],
     },
     {
       id: "help",
       label: "Help",
       mnemonic: "H",
-      items: [item("Keyboard Shortcuts", () => setDialog("shortcuts"), { keys: "F1" }), sep, item("About WarNotes", () => setDialog("about"))],
+      items: [item("Keyboard Shortcuts", () => setPrefsTab("shortcuts"), { keys: "F1" }), sep, item("About WarNotes", () => setAbout(true))],
     },
   ];
 
@@ -1093,6 +1097,11 @@ export default function App() {
           onAddWorkspace={addWorkspace}
           onRemoveWorkspace={removeWorkspace}
           devBuild={startup?.devBuild ?? false}
+          theme={theme}
+          customLabel={customLabel}
+          onTheme={setTheme}
+          onCustomize={openCustomize}
+          onFonts={() => setPrefsTab("fonts")}
         />
       )}
       {showList && (
@@ -1256,24 +1265,26 @@ export default function App() {
           </button>
         </div>
       )}
-      {dialog === "prefs" && (
+      {prefsTab && (
         <Preferences
+          tab={prefsTab}
+          onTab={setPrefsTab}
           prefs={prefs}
           onPrefs={setPrefs}
           theme={theme}
-          customLabel={customLabel}
           onTheme={setTheme}
-          onCustomize={openCustomize}
+          onStartCustom={openCustomize}
+          custom={custom}
+          customLabel={customLabel}
+          onCustom={setCustom}
           noteFont={clampFont(noteFont)}
           uiZoom={clampZoom(uiZoom)}
           onNoteFont={setNoteFont}
           onUiZoom={setUiZoom}
-          onClose={() => setDialog(null)}
+          onClose={() => setPrefsTab(null)}
         />
       )}
-      {dialog === "shortcuts" && <Shortcuts onClose={() => setDialog(null)} />}
-      {dialog === "about" && <About devBuild={startup?.devBuild ?? false} onClose={() => setDialog(null)} />}
-      {customizing && <ThemeCustomizer value={custom} onChange={setCustom} onClose={() => setCustomizing(false)} />}
+      {about && <About devBuild={startup?.devBuild ?? false} onClose={() => setAbout(false)} />}
       {notice && (
         <div className="toast ok" onClick={() => setNotice(null)} title="Click to dismiss">
           {notice}

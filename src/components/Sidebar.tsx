@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, Folder, FolderOpen, FolderTree, Inbox, Layers, Star, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Folder, FolderOpen, FolderTree, Inbox, Layers, Palette, Star, Trash2 } from "lucide-react";
 import { TAGS_SECTION, type TagNode } from "../lib/tags";
-import type { Selection, Workspace } from "../lib/types";
+import { THEMES, type Selection, type ThemeChoice, type Workspace } from "../lib/types";
 import { Menu, type MenuEntry } from "./Menu";
 import { useDroppable } from "@dnd-kit/core";
 import { sidebarFolderDropId } from "../lib/dnd";
@@ -27,6 +27,12 @@ interface Props {
   onAddWorkspace: () => void;
   onRemoveWorkspace: (path: string) => void;
   devBuild: boolean;
+  theme: ThemeChoice;
+  /** Descripción del perfil Custom ("Aero Dark + Pastel"). */
+  customLabel: string;
+  onTheme: (t: ThemeChoice) => void;
+  onCustomize: () => void;
+  onFonts: () => void;
 }
 
 const ICON = 15;
@@ -185,6 +191,31 @@ export function Sidebar(props: Props) {
           <span>Trash</span>
           {counts.trash > 0 && <span className="count">{counts.trash}</span>}
         </button>
+        <Menu
+          className="theme-menu"
+          align="left"
+          title="Theme and fonts"
+          triggerClass="icon-only"
+          entries={[
+            { kind: "header", label: "Theme" },
+            ...THEMES.map<MenuEntry>((t) => ({
+              kind: "item",
+              label: t.label,
+              checked: t.id === props.theme,
+              onSelect: () => props.onTheme(t.id),
+            })),
+            {
+              kind: "item",
+              label: `Custom — ${props.customLabel}`,
+              checked: props.theme === "custom",
+              onSelect: () => props.onTheme("custom"),
+            },
+            { kind: "separator" },
+            { kind: "item", label: "Fonts…", title: "Text and code fonts, note size", onSelect: props.onFonts },
+            { kind: "item", label: "Customize…", title: "Your own colors, starting from the current theme", onSelect: props.onCustomize },
+          ]}
+          button={<Palette size={15} />}
+        />
         {props.devBuild && (
           <span className="badge-dev" title="Development build: starts on the fixtures workspace">
             DEV

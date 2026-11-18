@@ -3,7 +3,6 @@
 // Como en la terminal: sobre bases oscuras se usan los "bright", sobre claras los "normal".
 
 import type { Theme } from "./types";
-import { CODE_FONTS, TEXT_FONTS, findFont } from "./fonts";
 
 interface Ansi {
   red: string;
@@ -99,7 +98,7 @@ export interface CustomTheme {
   /** "" = los colores propios de la base. */
   palette: string;
   overrides: Partial<Record<RoleId, string>>;
-  /** Fuentes (ids de lib/fonts.ts); ausente o "" = las de la base. */
+  /** Antes las fuentes vivían acá; ahora están en Preferences (se migran solas). */
   fontText?: string;
   fontCode?: string;
 }
@@ -168,9 +167,5 @@ export function customVars(c: CustomTheme): Record<string, string> {
   }
   if (vars["--accent"]) vars["--accent-soft"] = rgba(vars["--accent"], 0.28);
   if (vars["--fav"]) vars["--mark-bg"] = rgba(vars["--fav"], 0.35);
-  const text = findFont(TEXT_FONTS, c.fontText);
-  const code = findFont(CODE_FONTS, c.fontCode);
-  if (text) vars["--font-ui"] = text.family;
-  if (code) vars["--font-mono"] = code.family;
   return vars;
 }

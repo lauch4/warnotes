@@ -1,5 +1,3 @@
-import { useEffect } from "react";
-import { X } from "lucide-react";
 
 /** Atajos reales de la app (si agregás uno en el código, sumalo acá). */
 const GROUPS: { title: string; rows: [string, string][] }[] = [
@@ -9,7 +7,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
       ["Ctrl+N", "New note, in the folder you're standing on"],
       ["Ctrl+F", "Search notes (inside the editor: find in the note)"],
       ["Ctrl+,", "Preferences"],
-      ["F1", "This list of shortcuts"],
+      ["F1", "This list of shortcuts (Preferences → Shortcuts)"],
       ["Alt+F / E / V / H", "Open the File, Edit, View or Help menu"],
       ["Ctrl+= / Ctrl+- / Ctrl+0", "Interface zoom in, out, reset"],
       ["Ctrl+Q", "Quit (saves the open note first)"],
@@ -70,49 +68,27 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
   },
 ];
 
-/** Help → Keyboard Shortcuts (F1). */
-export function Shortcuts({ onClose }: { onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" || e.key === "F1") {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
-
+/** Lista de atajos (Preferences → Shortcuts; F1 abre ahí). */
+export function ShortcutsList() {
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal shortcuts" role="dialog" aria-label="Keyboard shortcuts">
-        <header className="modal-head">
-          <strong>Keyboard shortcuts</strong>
-          <button className="tb" title="Close (Esc)" onClick={onClose}>
-            <X size={16} />
-          </button>
-        </header>
-        <div className="shortcuts-grid">
-          {GROUPS.map((g) => (
-            <section key={g.title}>
-              <h4>{g.title}</h4>
-              <table>
-                <tbody>
-                  {g.rows.map(([keys, what]) => (
-                    <tr key={keys + what}>
-                      <td>
-                        <kbd>{keys}</kbd>
-                      </td>
-                      <td>{what}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
-          ))}
-        </div>
-      </div>
+    <div className="shortcuts-grid">
+      {GROUPS.map((g) => (
+        <section key={g.title}>
+          <h4>{g.title}</h4>
+          <table>
+            <tbody>
+              {g.rows.map(([keys, what]) => (
+                <tr key={keys + what}>
+                  <td>
+                    <kbd>{keys}</kbd>
+                  </td>
+                  <td>{what}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ))}
     </div>
   );
 }
