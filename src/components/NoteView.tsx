@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { EditorView } from "@codemirror/view";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -8,7 +8,6 @@ import {
   Check,
   Columns2,
   Download,
-  ExternalLink,
   File,
   Film,
   Folder,
@@ -44,10 +43,6 @@ interface Props {
   attachmentsDir: string;
   onOpenNote: (target: string) => void;
   onOpenTag: (path: string) => void;
-  /** Controles a la izquierda de la barra de la nota (mostrar/ocultar columnas). */
-  toolbarStart?: ReactNode;
-  /** Controles antes de Export (tamaño de texto). */
-  toolbarEnd?: ReactNode;
   /** Árbol de carpetas del workspace, para el selector 📁. */
   folderTree: TagNode[];
   onToggleFolder: (path: string, on: boolean) => Promise<VaultInfo | null>;
@@ -108,7 +103,7 @@ const pretty = (path: string) => path.split("/").join(" › ");
 
 /** Barra de la nota + vista previa / editor / ambos. Se remonta por nota (key = id). */
 export function NoteView(props: Props) {
-  const { note, attachmentsDir, onOpenNote, onOpenTag, toolbarStart, editing, split } = props;
+  const { note, attachmentsDir, onOpenNote, onOpenTag, editing, split } = props;
   const [content, setContent] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** Sube cuando el texto se recarga desde disco: remonta el editor con la versión nueva. */
@@ -507,7 +502,6 @@ export function NoteView(props: Props) {
         </div>
       )}
       <header className="toolbar note-toolbar">
-        {toolbarStart}
         <Popover
           open={pickerOpen}
           onOpenChange={setPickerOpen}
@@ -680,7 +674,6 @@ export function NoteView(props: Props) {
           </span>
         )}
         {exporting && <span className="save-state saving">Exporting {exporting.toUpperCase()}…</span>}
-        {props.toolbarEnd}
         <Menu
           className="export-menu"
           align="right"
@@ -695,6 +688,13 @@ export function NoteView(props: Props) {
               disabled: exporting !== null,
               onSelect: () => void doExport(f),
             })),
+            { kind: "separator" as const },
+            {
+              kind: "item" as const,
+              label: "Open in Default App",
+              title: "Open the .md file in your system's editor",
+              onSelect: () => void api.openNoteExternal(note.id).catch((e) => props.onError(String(e))),
+            },
           ]}
           button={
             <>
@@ -703,15 +703,6 @@ export function NoteView(props: Props) {
             </>
           }
         />
-        <div className="seg">
-          <button
-            className="tb"
-            title="Open in Default App"
-            onClick={() => api.openNoteExternal(note.id).catch((e) => props.onError(String(e)))}
-          >
-            <ExternalLink size={16} />
-          </button>
-        </div>
       </header>
       {(locked || note.deleted || conflict) && (
         <div className="note-notices">

@@ -1944,22 +1944,6 @@ body.resizing * {
   flex: 1;
 }
 
-.sb-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--ok);
-  box-shadow: 0 0 4px var(--ok);
-}
-
-.sb-edit {
-  color: var(--accent);
-}
-
-.sb-clock {
-  color: var(--text);
-}
-
 /* ---------- Imágenes y adjuntos ---------- */
 
 .drop-overlay {

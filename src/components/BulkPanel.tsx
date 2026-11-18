@@ -11,7 +11,6 @@ interface Props {
   view: Selection;
   viewLabel: string;
   tree: TagNode[];
-  toolbarStart: ReactNode;
   onFolders: (target: string, mode: FolderMode) => void;
   /** Crea la carpeta (vacía) antes de mover/agregar. */
   onCreateFolder: (path: string) => Promise<boolean>;
@@ -65,12 +64,11 @@ function PickButton({ label, icon, title, pickLabel, tree, onPick, onCreate }: P
 }
 
 /** Lo que se ve a la derecha con varias notas seleccionadas: acciones en bloque. */
-export function BulkPanel({ notes, view, viewLabel, tree, toolbarStart, onFolders, onCreateFolder, onRemoveFromView, onTrash, onClear }: Props) {
+export function BulkPanel({ notes, view, viewLabel, tree, onFolders, onCreateFolder, onRemoveFromView, onTrash, onClear }: Props) {
   const inTrash = view.kind === "trash";
   return (
     <article className="mainbar bulk-panel">
       <header className="toolbar note-toolbar">
-        {toolbarStart}
         <span className="toolbar-spacer" />
         <button className="tb labeled" onClick={onClear} title="Clear the selection (Esc)">
           <X size={15} />

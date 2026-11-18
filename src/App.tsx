@@ -36,7 +36,6 @@ import {
 import { NoteList } from "./components/NoteList";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { NoteView, type NoteFlag } from "./components/NoteView";
-import { PaneToggles } from "./components/PaneToggles";
 import { Sash } from "./components/Sash";
 import { Sidebar, type SpecialCounts } from "./components/Sidebar";
 import { Welcome } from "./components/Welcome";
@@ -47,7 +46,7 @@ import { DEFAULT_CUSTOM, PALETTES, PALETTE_VARS, customVars, type CustomTheme } 
 import { TEXT_FONTS, findFont } from "./lib/fonts";
 import { api, type AttachResult } from "./lib/api";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { TextSize, NOTE_FONT, UI_ZOOM, clampFont, clampZoom } from "./components/TextSize";
+import { NOTE_FONT, UI_ZOOM, clampFont, clampZoom } from "./components/TextSize";
 import { sortNotes } from "./lib/sorting";
 import {
   TAGS_SECTION,
@@ -242,10 +241,6 @@ export default function App() {
   const order = vault?.order.lists;
   const extraFolders = vault?.folders;
   const tree = useMemo(() => buildTagTree(notes, extraFolders), [notes, extraFolders]);
-  const folderCount = useMemo(() => {
-    const walk = (nodes: typeof tree): number => nodes.reduce((n, x) => n + 1 + walk(x.children), 0);
-    return walk(tree);
-  }, [tree]);
   const direct = useMemo(() => notesByTag(notes), [notes]);
   const expandedSet = useMemo(() => new Set(treeExpanded), [treeExpanded]);
   const counts = useMemo<SpecialCounts>(() => {
@@ -975,16 +970,6 @@ export default function App() {
 
   const { showSidebar, showList, sidebarW, listW } = fit;
   const columns = [showSidebar && `${sidebarW}px`, showList && `${listW}px`, `minmax(0, 1fr)`].filter(Boolean).join(" ");
-  const toggles = (
-    <PaneToggles
-      sidebar={showSidebar}
-      noteList={showList}
-      focus={layout.focus}
-      onToggleSidebar={toggleSidebar}
-      onToggleNoteList={toggleList}
-      onToggleFocus={() => setLayout((l) => ({ ...l, focus: !l.focus }))}
-    />
-  );
   const resizeSidebar = (x: number) => setLayout((l) => ({ ...l, sidebar: clamp(Math.round(x), SIDEBAR_W.min, SIDEBAR_W.max) }));
   const resizeList = (x: number) =>
     setLayout((l) => {
@@ -1055,6 +1040,11 @@ export default function App() {
         item("Zoom Out", () => setUiZoom((z) => clampZoom(z - UI_ZOOM.step)), { keys: "Ctrl+-" }),
         item("Actual Size", () => setUiZoom(UI_ZOOM.default), { keys: "Ctrl+0" }),
         sep,
+        { kind: "header", label: `Note text: ${clampFont(noteFont)} px` },
+        item("Larger Note Text", () => setNoteFont((f) => clampFont(f + 1)), { disabled: clampFont(noteFont) >= NOTE_FONT.max }),
+        item("Smaller Note Text", () => setNoteFont((f) => clampFont(f - 1)), { disabled: clampFont(noteFont) <= NOTE_FONT.min }),
+        item("Default Note Text", () => setNoteFont(NOTE_FONT.default), { disabled: clampFont(noteFont) === NOTE_FONT.default }),
+        sep,
         { kind: "header", label: "Theme" },
         ...THEMES.map((t) => item(t.label, () => setTheme(t.id), { checked: theme === t.id })),
         item(`Custom — ${customLabel}`, () => setTheme("custom"), { checked: theme === "custom" }),
@@ -1103,10 +1093,6 @@ export default function App() {
           onAddWorkspace={addWorkspace}
           onRemoveWorkspace={removeWorkspace}
           devBuild={startup?.devBuild ?? false}
-          theme={theme}
-          customLabel={customLabel}
-          onTheme={setTheme}
-          onCustomize={openCustomize}
         />
       )}
       {showList && (
@@ -1173,7 +1159,6 @@ export default function App() {
           view={view}
           viewLabel={viewLabel}
           tree={tree}
-          toolbarStart={toggles}
           onFolders={(target, mode) => changeFolders(multi, target, mode)}
           onCreateFolder={createFolder}
           onRemoveFromView={() => removeFromView(multi)}
@@ -1188,8 +1173,6 @@ export default function App() {
           attachmentsDir={vault?.attachmentsDir ?? ""}
           onOpenNote={openNote}
           onOpenTag={goToTag}
-          toolbarStart={toggles}
-          toolbarEnd={<TextSize noteFont={clampFont(noteFont)} uiZoom={clampZoom(uiZoom)} onNoteFont={setNoteFont} onUiZoom={setUiZoom} />}
           folderTree={tree}
           onToggleFolder={(path, on) => toggleNoteFolder(current, path, on)}
           onCreateFolder={(path) => createFolderFor(current, path)}
@@ -1219,7 +1202,7 @@ export default function App() {
         />
       ) : (
         <article className="mainbar no-note">
-          <header className="toolbar note-toolbar">{toggles}</header>
+          <header className="toolbar note-toolbar" />
           <div className="no-note-body">
             <p className="no-note-title">
               {selection.kind === "tag" && visible.length === 0 && !searching ? `${hereLabel} is empty` : "No note selected"}
@@ -1247,14 +1230,7 @@ export default function App() {
           onReset={() => setLayout((l) => ({ ...l, list: LIST_W.def }))}
         />
       )}
-      <StatusBar
-        workspace={workspaces.find((w) => w.path === active)?.name ?? "No workspace"}
-        notes={counts.all}
-        folders={folderCount}
-        editing={editing}
-        devBuild={startup?.devBuild ?? false}
-        note={multi.length > 1 ? null : current}
-      />
+      <StatusBar note={multi.length > 1 ? null : current} />
       {pendingDrop && (
         <MoveDialog
           notes={notesFor(pendingDrop.ids)}
