@@ -105,7 +105,9 @@ try {
   await wd("POST", "/window/rect", { width: 1280, height: 780 });
   await js(`const r=[...document.querySelectorAll('.note-row')].find(e=>e.textContent.includes(${JSON.stringify(NOTE)})); r.click(); return 1`);
   await sleep(600);
-  await click('.pane-toggles button[title^="Toggle Focus Mode"]');
+  // Focus Mode (Ctrl+Alt+F): solo la nota.
+  await js("window.dispatchEvent(new KeyboardEvent('keydown', { ctrlKey: true, altKey: true, code: 'KeyF', key: 'f' })); return 1");
+  await sleep(300);
   await click('button[title^="Edit"]');
   await sleep(400);
   await click('button[title^="Split View"]');
