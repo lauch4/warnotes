@@ -28,6 +28,10 @@ const STEPS: { icon: ReactNode; title: string; body: ReactNode }[] = [
           Drag notes onto a folder to move them, or use the folder button above the note (<kbd>Ctrl+Shift+T</kbd>).
           Ctrl+click and Shift+click select several.
         </p>
+        <p className="muted">
+          Folders are a way to organize, not directories: creating one or moving notes into it never creates a folder on
+          your disk. Every note stays in <code>notes/</code>.
+        </p>
       </>
     ),
   },
