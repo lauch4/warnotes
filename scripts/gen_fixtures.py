@@ -303,6 +303,25 @@ Contenido oculto.
 <script>alert('esto NO debe ejecutarse')</script>
 <img src="x" onerror="alert('esto tampoco')">
 """),
+    # Índice hecho a mano: cada link tiene que llevar a su título (tildes, mayúsculas, repetidos).
+    ("Índice con links.md", "Índice con links", "2024-06-09T10:00:00.000Z", "2024-06-09T10:00:00.000Z",
+     ["Pruebas/render"], None, {},
+     "# Índice con links\n\n## Índice\n\n"
+     "1. [Instalación del contenedor](#instalación-del-contenedor)\n"
+     "2. [Configuración: proxy y DNS](#configuración-proxy-y-dns)\n"
+     "3. [Link sin tildes](#solucion-de-problemas)\n"
+     "4. [Link con mayúsculas](#Comandos-Útiles)\n"
+     "5. [Título repetido, el segundo](#notas-1)\n"
+     "6. [Ancla HTML puesta a mano](#ancla-manual)\n"
+     "7. [Título con código](#el-archivo-dockerfile)\n"
+     "8. [Volver arriba](#índice)\n"
+     + "".join(
+         f"\n## {h}\n\n" + "\n\n".join(f"{h}, párrafo {i}: texto de relleno para que haya que scrollear." for i in range(1, 9)) + "\n"
+         for h in ("Instalación del contenedor", "Configuración: proxy y DNS", "Solución de problemas",
+                   "Comandos útiles", "Notas", "Notas")
+     )
+     + "\n<a id=\"ancla-manual\"></a>\n\n### Ancla puesta a mano\n\nAcá apunta el link 6.\n"
+     + "\n## El archivo `Dockerfile`\n\n" + "\n\n".join(f"Dockerfile, párrafo {i}." for i in range(1, 9)) + "\n"),
     # Curso armado como carpetas (tags anidados): KodeKloud > curso > módulos.
     ("Bash 00 - Course overview.md", "00 - Course overview", "2025-03-01T10:00:00.000Z", "2025-03-01T10:00:00.000Z",
      ["KodeKloud/Bash Scripting Beginner"], None, {},

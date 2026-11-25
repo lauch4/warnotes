@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { api, type AttachResult, type ExportFormat } from "../lib/api";
 import { attachmentSnippet, isImage, isVideo, setImageWidth } from "../lib/attachments";
-import { parseSpecialHref, renderMarkdown } from "../lib/markdown";
+import { findAnchor, parseSpecialHref, renderMarkdown } from "../lib/markdown";
 import { hydrateMedia } from "../lib/media";
 import { normTag, type TagNode } from "../lib/tags";
 import type { NoteMeta, VaultInfo } from "../lib/types";
@@ -488,7 +488,13 @@ export function NoteView(props: Props) {
     else if (special?.kind === "tag") onOpenTag(special.target);
     else if (special?.kind === "attachment") api.openAttachment(special.target).catch(console.error);
     else if (/^(https?:|mailto:)/i.test(href)) openUrl(href).catch(console.error);
-    else if (href.startsWith("#")) document.getElementById(href.slice(1))?.scrollIntoView();
+    else if (href.startsWith("#")) {
+      // Índice de la nota: bajar hasta el título dentro del panel (no mover el resto de la ventana).
+      const wrap = previewWrapRef.current;
+      const pane = wrap?.parentElement;
+      const el = wrap && findAnchor(wrap, href);
+      if (el && pane) pane.scrollTo({ top: pane.scrollTop + el.getBoundingClientRect().top - pane.getBoundingClientRect().top - 12 });
+    }
   };
 
   const locked = note.metadataError;
