@@ -6,6 +6,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
     rows: [
       ["Ctrl+N", "New note, in the folder you're standing on"],
       ["Ctrl+F", "Search notes (inside the editor: find in the note)"],
+      ["Ctrl+P", "Quick Open: go to a note by its title"],
       ["Ctrl+,", "Preferences"],
       ["F1", "This list of shortcuts (Preferences → Shortcuts)"],
       ["Alt+F / E / V / H", "Open the File, Edit, View or Help menu"],

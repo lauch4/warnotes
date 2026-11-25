@@ -51,3 +51,11 @@ webkit2gtk = "2.0.2"
 
 [dev-dependencies]
 zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
+
+# Build de desarrollo liviano: con info de depuración completa, target/ llegó a 20 GB.
+# Los backtraces siguen mostrando archivo y línea.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

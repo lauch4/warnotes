@@ -14,6 +14,7 @@ import { BulkPanel } from "./components/BulkPanel";
 import { MenuBar, type BarItem, type BarMenu } from "./components/MenuBar";
 import { Preferences } from "./components/Preferences";
 import { About } from "./components/About";
+import { QuickOpen } from "./components/QuickOpen";
 import { DEFAULT_PREFS, withDefaults, type Prefs, type PrefsTab } from "./lib/prefs";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { fitLayout } from "./lib/layout";
@@ -134,6 +135,7 @@ export default function App() {
   /** Preferences abierto en una pestaña (null = cerrado); About aparte. */
   const [prefsTab, setPrefsTab] = useState<PrefsTab | null>(null);
   const [about, setAbout] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   /** Guarda la nota que se está editando (lo registra NoteView): se llama antes de cerrar. */
   const flushRef = useRef<(() => Promise<void>) | null>(null);
@@ -571,6 +573,16 @@ export default function App() {
     setCurrentKey(key);
   };
 
+  /** Quick Open: sale de la búsqueda y de la selección múltiple, y abre la nota en su lugar. */
+  const openFromQuick = (id: string) => {
+    setQuickOpen(false);
+    setQuery("");
+    setMulti([]);
+    setListFolder(null);
+    anchor.current = id;
+    openNote(id);
+  };
+
   /** Vista "desde la que" se mueven las notas: la búsqueda en todas las notas cuenta como All. */
   const view: Selection = searching ? scope : selection;
   const viewLabel =
@@ -790,7 +802,13 @@ export default function App() {
         return;
       }
       // Con un menú o un diálogo abierto, el resto de los atajos no corre por detrás.
-      if (menuOpen || prefsTab || about) return;
+      if (menuOpen || prefsTab || about || quickOpen) return;
+      // Quick Open: ir a una nota por su título (también desde el editor).
+      if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === "KeyP") {
+        e.preventDefault();
+        if (vault) setQuickOpen(true);
+        return;
+      }
       // Mostrar/ocultar columnas: atajos de Notable (funcionan aunque haya un input con foco).
       if (e.ctrlKey && e.altKey) {
         const run = (f: () => void) => {
@@ -880,7 +898,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [rows, visible, current, currentKey, selection, goToTag, saveOrder, setNoteId, setLayout, newNote, setUiZoom, pendingDrop, undo, multi, undoLast, menuOpen, prefsTab, about, quit, focusSearch, toggleSidebar, toggleList]);
+  }, [rows, visible, current, currentKey, selection, goToTag, saveOrder, setNoteId, setLayout, newNote, setUiZoom, pendingDrop, undo, multi, undoLast, menuOpen, prefsTab, about, quickOpen, vault, quit, focusSearch, toggleSidebar, toggleList]);
 
   /** Buscador: escribir, ↑/↓ entre resultados, Enter abre el primero, Escape limpia. */
   const onQuery = (q: string) => {
@@ -999,6 +1017,8 @@ export default function App() {
           setLayout((l) => ({ ...l, focus: false, hideList: false }));
           window.setTimeout(() => setNewFolderOpen(true));
         }),
+        sep,
+        item("Quick Open…", () => setQuickOpen(true), { keys: "Ctrl+P", disabled: !vault }),
         sep,
         item("Add Workspace…", addWorkspace),
         sep,
@@ -1281,6 +1301,7 @@ export default function App() {
           onClose={() => setPrefsTab(null)}
         />
       )}
+      {quickOpen && <QuickOpen notes={notes} onOpen={openFromQuick} onClose={() => setQuickOpen(false)} />}
       {about && <About devBuild={startup?.devBuild ?? false} onClose={() => setAbout(false)} />}
       {notice && (
         <div className="toast ok" onClick={() => setNotice(null)} title="Click to dismiss">

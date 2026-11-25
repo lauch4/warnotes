@@ -2726,3 +2726,103 @@ body:has(.drag-badge) * {
 .theme-menu .menu-trigger.icon-only {
   padding: 0 7px;
 }
+
+/* ========================= Quick Open (Ctrl+P) ========================= */
+
+.quick-backdrop {
+  place-items: start center;
+  padding-top: 12vh;
+}
+
+.quick-open {
+  width: min(560px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  max-height: min(520px, 76vh);
+  overflow: hidden;
+}
+
+.quick-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.quick-input input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.quick-head {
+  padding: 8px 12px 2px;
+  color: var(--text-muted);
+  font: 600 10.5px var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.quick-list {
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.quick-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.quick-list li.active {
+  background: var(--selected-bg);
+  color: var(--selected-fg);
+  border-color: var(--selected-border);
+}
+
+.qo-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.qo-title mark {
+  background: var(--mark-bg);
+  color: inherit;
+  border-radius: 2px;
+}
+
+.qo-where {
+  flex: 0 1 auto;
+  max-width: 45%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.quick-list li.active .qo-where {
+  color: inherit;
+  opacity: 0.75;
+}
+
+.quick-list li.quick-empty {
+  color: var(--text-muted);
+  cursor: default;
+}
