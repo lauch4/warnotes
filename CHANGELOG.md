@@ -38,3 +38,4 @@ First public version: everything below is new.
 - Bundled fonts for text and code, note text size and interface zoom.
 - Classic menu bar, Preferences (Ctrl+,) and a keyboard shortcuts list (F1).
 - Narrow windows: panes shrink, then hide.
+- A five-step getting-started tour on first launch (Help → Getting Started shows it again).

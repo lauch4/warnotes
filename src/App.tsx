@@ -15,6 +15,7 @@ import { MenuBar, type BarItem, type BarMenu } from "./components/MenuBar";
 import { Preferences } from "./components/Preferences";
 import { About } from "./components/About";
 import { QuickOpen } from "./components/QuickOpen";
+import { GettingStarted } from "./components/GettingStarted";
 import { DEFAULT_PREFS, withDefaults, type Prefs, type PrefsTab } from "./lib/prefs";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { fitLayout } from "./lib/layout";
@@ -136,6 +137,11 @@ export default function App() {
   const [prefsTab, setPrefsTab] = useState<PrefsTab | null>(null);
   const [about, setAbout] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
+  // Recorrido de bienvenida: se abre solo una vez, cuando la app arrancó sin workspaces
+  // (primera vez) y ya se agregó uno. Quien ya usaba la app no lo ve solo (Help lo abre).
+  const [tour, setTour] = useState(false);
+  const [tourSeen, setTourSeen] = usePersisted("tourSeen", false);
+  const firstRun = useRef(false);
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   /** Guarda la nota que se está editando (lo registra NoteView): se llama antes de cerrar. */
   const flushRef = useRef<(() => Promise<void>) | null>(null);
@@ -224,6 +230,7 @@ export default function App() {
     api
       .startup()
       .then((s) => {
+        firstRun.current = !s.vault && s.workspaces.length === 0;
         setStartup(s);
         setVault(s.vault);
         setWorkspaces(s.workspaces);
@@ -236,6 +243,12 @@ export default function App() {
       unlisten.then((f) => f());
     };
   }, []);
+
+  useEffect(() => {
+    if (!startup || tourSeen) return;
+    if (!firstRun.current) setTourSeen(true);
+    else if (vault) setTour(true);
+  }, [startup, vault, tourSeen, setTourSeen]);
 
   useEffect(() => {
     if (!flash) return;
@@ -802,7 +815,7 @@ export default function App() {
         return;
       }
       // Con un menú o un diálogo abierto, el resto de los atajos no corre por detrás.
-      if (menuOpen || prefsTab || about || quickOpen) return;
+      if (menuOpen || prefsTab || about || quickOpen || tour) return;
       // Quick Open: ir a una nota por su título (también desde el editor).
       if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === "KeyP") {
         e.preventDefault();
@@ -898,7 +911,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [rows, visible, current, currentKey, selection, goToTag, saveOrder, setNoteId, setLayout, newNote, setUiZoom, pendingDrop, undo, multi, undoLast, menuOpen, prefsTab, about, quickOpen, vault, quit, focusSearch, toggleSidebar, toggleList]);
+  }, [rows, visible, current, currentKey, selection, goToTag, saveOrder, setNoteId, setLayout, newNote, setUiZoom, pendingDrop, undo, multi, undoLast, menuOpen, prefsTab, about, quickOpen, tour, vault, quit, focusSearch, toggleSidebar, toggleList]);
 
   /** Buscador: escribir, ↑/↓ entre resultados, Enter abre el primero, Escape limpia. */
   const onQuery = (q: string) => {
@@ -1077,7 +1090,12 @@ export default function App() {
       id: "help",
       label: "Help",
       mnemonic: "H",
-      items: [item("Keyboard Shortcuts", () => setPrefsTab("shortcuts"), { keys: "F1" }), sep, item("About WarNotes", () => setAbout(true))],
+      items: [
+        item("Getting Started", () => setTour(true)),
+        item("Keyboard Shortcuts", () => setPrefsTab("shortcuts"), { keys: "F1" }),
+        sep,
+        item("About WarNotes", () => setAbout(true)),
+      ],
     },
   ];
 
@@ -1299,6 +1317,14 @@ export default function App() {
           onNoteFont={setNoteFont}
           onUiZoom={setUiZoom}
           onClose={() => setPrefsTab(null)}
+        />
+      )}
+      {tour && (
+        <GettingStarted
+          onClose={() => {
+            setTour(false);
+            setTourSeen(true);
+          }}
         />
       )}
       {quickOpen && <QuickOpen notes={notes} onOpen={openFromQuick} onClose={() => setQuickOpen(false)} />}
