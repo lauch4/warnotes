@@ -308,7 +308,12 @@ fn with_vault<T>(
 fn search(state: State<'_, AppState>, query: String, scope: search::Scope) -> Result<Vec<search::Hit>, String> {
     let mut inner = state.0.lock().unwrap();
     let index = inner.search.as_mut().ok_or("search index not ready")?;
-    index.search(&query, &scope).map_err(|e| e.to_string())
+    // Un bug al buscar (texto raro en una nota) devuelve un error en vez de cerrar la app y
+    // perder lo que estás escribiendo. El mensaje del pánico queda en el journal.
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| index.search(&query, &scope))) {
+        Ok(result) => result.map_err(|e| e.to_string()),
+        Err(_) => Err("Search failed on these words (a WarNotes bug). Try other words.".into()),
+    }
 }
 
 #[derive(Serialize)]

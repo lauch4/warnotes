@@ -39,10 +39,10 @@ imagesize = "0.15.0"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
+# panic = "unwind" (el default): la búsqueda atrapa sus pánicos en vez de cerrar la app.
 codegen-units = 1
 lto = true
 opt-level = 3
-panic = "abort"
 strip = true
 
 [target.'cfg(target_os = "linux")'.dependencies]

@@ -480,10 +480,16 @@ impl SearchIndex {
     }
 
     fn highlight(&mut self, text: &str, marks: &[(String, bool)], from: usize, to: usize) -> String {
+        // Nunca un rango al revés: un slice inválido tira la app entera.
+        let to = floor_boundary(text, to);
+        let from = floor_boundary(text, from.min(to));
         let ranges = self.matches(text, marks);
         let mut html = String::new();
         let mut pos = from;
         for (a, b) in ranges.into_iter().filter(|(a, b)| *a >= from && *b <= to) {
+            if a < pos {
+                continue;
+            }
             html.push_str(&escape_html(&text[pos..a]));
             html.push_str("<mark>");
             html.push_str(&escape_html(&text[a..b]));
@@ -512,9 +518,10 @@ impl SearchIndex {
             Some((_, from, to)) => (from, to),
             None => (0, floor_boundary(&body, SNIPPET_CHARS)),
         };
-        // No cortar palabras a la mitad.
-        let start = if start > 0 { body[start..].find(' ').map(|i| start + i + 1).unwrap_or(start) } else { 0 };
-        let end = if end < body.len() { body[..end].rfind(' ').filter(|&i| i > start).unwrap_or(end) } else { end };
+        // No cortar palabras a la mitad, buscando el espacio solo dentro de la ventana: una URL
+        // más larga que la ventana dejaba el comienzo después del final (crash del 25/11).
+        let start = if start > 0 { body[start..end].find(' ').map(|i| start + i + 1).unwrap_or(start) } else { 0 };
+        let end = if end < body.len() { body[start..end].rfind(' ').map(|i| start + i).filter(|&i| i > start).unwrap_or(end) } else { end };
         let mut html = String::new();
         if start > 0 {
             html.push('…');
@@ -606,6 +613,27 @@ mod tests {
         assert!(h.title_html.contains("<mark>HAVING</mark>"));
         let hits = idx.search("script ", &Scope::All).unwrap();
         assert!(hits.iter().all(|h| !h.snippet_html.contains("<script")));
+    }
+
+    /// Crash del 25/11: una "palabra" sin espacios más larga que la ventana del fragmento
+    /// (una URL, un hash) hacía que el comienzo quedara después del final y el slice entraba en pánico.
+    #[test]
+    fn snippet_survives_long_words() {
+        let mut idx = SearchIndex::new().unwrap();
+        let marks = vec![("zabbix".to_string(), false)];
+        let url = format!("https://host.example/{}/zabbix/{}", "a".repeat(100), "b".repeat(300));
+        for body in [
+            format!("{}{url} fin", "palabra ".repeat(20)),
+            format!("{}{url}", "palabra ".repeat(20)),
+            format!("{url} fin"),
+            "x".repeat(500),
+            format!("{} zabbix {}", "ñ".repeat(150), "é".repeat(150)),
+        ] {
+            let html = idx.snippet(&body, &marks);
+            assert!(!html.is_empty());
+        }
+        let html = idx.snippet(&format!("{}{url} fin", "palabra ".repeat(20)), &marks);
+        assert!(html.contains("<mark>zabbix</mark>"), "{html}");
     }
 
     #[test]
