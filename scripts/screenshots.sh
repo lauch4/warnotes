@@ -67,7 +67,8 @@ open_note() {
   pause 1
 }
 set_theme() {
-  J "localStorage.setItem('warnotes:theme', JSON.stringify('$1')); localStorage.setItem('warnotes:sort', JSON.stringify({key:'modified',dir:'desc'})); location.reload(); return 1" >/dev/null
+  # Valores por defecto (fuentes, tamaños, columnas): las capturas no heredan lo que uses en Dev.
+  J "['prefs','noteFont','uiZoom','layout','split'].forEach(k=>localStorage.removeItem('warnotes:'+k)); localStorage.setItem('warnotes:theme', JSON.stringify('$1')); localStorage.setItem('warnotes:sort', JSON.stringify({key:'modified',dir:'desc'})); location.reload(); return 1" >/dev/null
   pause 3
   # Las capturas muestran la app como la ve un usuario: sin los sellos del build de desarrollo.
   J "document.head.insertAdjacentHTML('beforeend','<style>.badge-dev,.sb-dev{display:none!important}</style>'); return 1" >/dev/null

@@ -42,12 +42,20 @@ export function About({ devBuild, onClose }: { devBuild: boolean; onClose: () =>
             </h3>
             <p>Markdown notes for critical procedures. Plain files, your folder, no lock-in.</p>
             <p className="muted">
-              Free software under the GNU General Public License v3.0 or later. Bundled fonts under the SIL Open Font
-              License 1.1.
+              Copyright © 2026 lauch4. Free software under the GNU General Public License v3.0 or later: you can
+              share and change it under its terms. It comes with ABSOLUTELY NO WARRANTY.
             </p>
-            <button className="link-button" onClick={() => void openUrl(REPO)}>
-              {REPO.replace("https://", "")}
-            </button>
+            <p className="about-links">
+              <button className="link-button" onClick={() => void openUrl(REPO)}>
+                {REPO.replace("https://", "")}
+              </button>
+              <button className="link-button" onClick={() => void openUrl(`${REPO}/blob/main/LICENSE`)}>
+                License
+              </button>
+              <button className="link-button" onClick={() => void openUrl(`${REPO}/blob/main/THIRD-PARTY-NOTICES.txt`)}>
+                Third-party licenses
+              </button>
+            </p>
           </div>
         </div>
       </div>

@@ -2695,6 +2695,12 @@ body:has(.drag-badge) * {
   font-size: 12.5px;
 }
 
+.about-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
 /* La X de cerrar de los diálogos, siempre a la derecha. */
 .modal-head > button.tb:last-child {
   margin-left: auto;

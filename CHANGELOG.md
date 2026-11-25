@@ -1,0 +1,40 @@
+# Changelog
+
+All notable changes to WarNotes are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+First public version: everything below is new.
+
+### Notes and folders
+
+- Plain Markdown files with YAML front matter: readable and editable with any editor.
+- Folders come from nested tags (`Linux/Storage` → Linux › Storage); a note can live in several.
+- Several workspaces (Work, Personal…), each one a folder on disk.
+- New note and new folder are created in the folder you're standing on.
+- Multi-select, drag notes onto a folder to move them or add them there too, undo with Ctrl+Z.
+- Favorites, pinned notes, manual order per folder, trash.
+
+### Writing and reading
+
+- Editor (CodeMirror 6) with autosave and split view; closing or quitting saves first.
+- Paste or drop images, attach any file, resize images by double-clicking them.
+- A note's index links (`[Setup](#setup)`) jump to their heading.
+- Syntax highlighting for the languages of daily sysadmin and DevOps work.
+- Export to PDF, HTML, Markdown and Word/Google Docs (.docx).
+
+### Finding things
+
+- Full-text search (Tantivy): accent- and case-insensitive, typo-tolerant, with `"phrases"`,
+  `-exclude`, `folder:` and `title:`; each result shows its folders and date.
+- Quick Open (Ctrl+P): jump to a note by its title.
+
+### Interface
+
+- Themes: Default, War, Dark, Light, Aero, Aero Dark, OG, and a custom theme built from a
+  terminal-style palette.
+- Bundled fonts for text and code, note text size and interface zoom.
+- Classic menu bar, Preferences (Ctrl+,) and a keyboard shortcuts list (F1).
+- Narrow windows: panes shrink, then hide.
