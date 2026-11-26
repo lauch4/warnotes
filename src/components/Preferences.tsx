@@ -26,6 +26,8 @@ interface Props {
   onNoteFont: (px: number) => void;
   onUiZoom: (z: number) => void;
   onClose: () => void;
+  /** Cómo se instaló esta copia, si se actualiza sola (Startup.updates). */
+  updates: string | null;
 }
 
 const TABS: { id: PrefsTab; label: string; icon: ReactNode }[] = [
@@ -57,7 +59,7 @@ function Mini({ p }: { p: ThemePreview }) {
   );
 }
 
-function General({ prefs, onPrefs }: Pick<Props, "prefs" | "onPrefs">) {
+function General({ prefs, onPrefs, updates }: Pick<Props, "prefs" | "onPrefs" | "updates">) {
   return (
     <>
       <h3>General</h3>
@@ -74,6 +76,21 @@ function General({ prefs, onPrefs }: Pick<Props, "prefs" | "onPrefs">) {
         ))}
       </div>
       <p className="muted pref-note">Either way, Ctrl+Z or Undo in the notice takes it back. Dates never change.</p>
+      <h5>Updates</h5>
+      {updates ? (
+        <>
+          <label className={`pref-choice${prefs.checkUpdates ? " selected" : ""}`}>
+            <input type="checkbox" checked={prefs.checkUpdates} onChange={(e) => onPrefs({ ...prefs, checkUpdates: e.target.checked })} />
+            <span>
+              <strong>Check for updates when WarNotes opens</strong>
+              <small>It asks GitHub for the latest version. Nothing is installed until you choose Update.</small>
+            </span>
+          </label>
+          <p className="muted pref-note">Help → Check for Updates looks right away.</p>
+        </>
+      ) : (
+        <p className="muted pref-note">This copy wasn't installed from a release package, so it updates the way you installed it.</p>
+      )}
     </>
   );
 }
@@ -192,7 +209,7 @@ export function Preferences(props: Props) {
             ))}
           </nav>
           <div className="prefs-content">
-            {tab === "general" && <General prefs={props.prefs} onPrefs={props.onPrefs} />}
+            {tab === "general" && <General prefs={props.prefs} onPrefs={props.onPrefs} updates={props.updates} />}
             {tab === "appearance" && <Appearance {...props} />}
             {tab === "fonts" && <Fonts {...props} />}
             {tab === "shortcuts" && (

@@ -5,6 +5,7 @@ mod fsutil;
 mod note;
 mod order;
 mod search;
+mod update;
 mod vault;
 mod workspace;
 #[cfg(test)]
@@ -71,13 +72,22 @@ fn install_crash_log(app: &AppHandle) {
     }));
 }
 
+/// Lo mismo para un comando async: la tarea corre aparte y un pánico vuelve como JoinError.
+async fn guard_async<T: Send + 'static>(
+    fut: impl std::future::Future<Output = Result<T, String>> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn(fut).await.unwrap_or_else(|_| Err(bug_error()))
+}
+
+fn bug_error() -> String {
+    let log = CRASH_LOG.get().map_or_else(|| "the system journal".into(), |p| p.display().to_string());
+    format!("WarNotes hit a bug and stopped that action. Details: {log}")
+}
+
 /// Un pánico dentro de un comando vuelve como error y la UI lo muestra. Sin esto, la tarea moría
 /// en silencio y la ventana esperaba para siempre una respuesta (no guardaba, no cerraba).
 fn guard<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
-    catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|_| {
-        let log = CRASH_LOG.get().map_or_else(|| "the system journal".into(), |p| p.display().to_string());
-        Err(format!("WarNotes hit a bug and stopped that action. Details: {log}"))
-    })
+    catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|_| Err(bug_error()))
 }
 
 #[derive(Default)]
@@ -121,6 +131,8 @@ struct Startup {
     ws: WorkspaceState,
     error: Option<String>,
     dev_build: bool,
+    /// "appimage", "deb" o "rpm" si esta copia se puede actualizar sola (update.rs).
+    updates: Option<&'static str>,
 }
 
 fn workspace_state(inner: &Inner) -> WorkspaceState {
@@ -316,6 +328,7 @@ fn get_startup(state: State<'_, AppState>) -> Startup {
         ws: workspace_state(&inner),
         error: inner.error.clone(),
         dev_build: cfg!(debug_assertions),
+        updates: update::channel(),
     }
 }
 
@@ -750,6 +763,7 @@ pub fn run() {
     builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState::default())
         .on_window_event(|window, event| {
             // Red de seguridad del cierre: la UI guarda lo pendiente y cierra (onCloseRequested).
@@ -814,7 +828,9 @@ pub fn run() {
             remove_attachment,
             add_workspace,
             switch_workspace,
-            remove_workspace
+            remove_workspace,
+            update::check_update,
+            update::install_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

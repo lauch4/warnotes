@@ -11,9 +11,14 @@ usage() {
   cat <<'EOF'
 Uso: scripts/release-build.sh [opciones]
 
-Compila los paquetes del commit actual y los deja con su SHA256SUMS en
+Compila los paquetes del commit actual, los firma para las actualizaciones
+dentro de la app y los deja con latest.json y SHA256SUMS en
 ~/warnotes-releases/v<versión>/. Después los instala en contenedores limpios
 (Fedora 44, Ubuntu 24.04, Debian 12) para comprobar que instalan y enlazan.
+
+Firma: clave privada en ~/.config/warnotes-release/updater.key (o WARNOTES_SIGNING_KEY)
+y su contraseña en el keyring de GNOME (secret-tool lookup service warnotes-updater)
+o en TAURI_SIGNING_PRIVATE_KEY_PASSWORD. Ver docs/release.md.
 
 Opciones:
   --out DIR      carpeta de salida (por defecto ~/warnotes-releases/v<versión>)
@@ -53,6 +58,8 @@ command -v podman >/dev/null || die "falta podman (sudo dnf install podman)"
 VERSION="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$ROOT/src-tauri/tauri.conf.json")"
 OUT="${OUT:-$HOME/warnotes-releases/v$VERSION}"
 SHA="$(git -C "$ROOT" rev-parse --short HEAD)"
+REPO="lauch4/warnotes"
+KEY="${WARNOTES_SIGNING_KEY:-$HOME/.config/warnotes-release/updater.key}"
 
 # Mismas versiones que en esta máquina: lo que se probó acá es lo que se empaqueta.
 NODE_VERSION="22.22.2"
@@ -88,12 +95,20 @@ build() {
     die "$OUT ya tiene archivos: borralos o usá --out otra carpeta"
   fi
   log "versión $VERSION, commit $SHA -> $OUT"
-  if (( DRY )); then log "(dry-run) armaría $IMAGE y compilaría deb, rpm y AppImage"; return; fi
+  [[ -r "$KEY" ]] || die "falta la clave de firma $KEY (docs/release.md, sección Updates)"
+  if [[ -z "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" ]]; then
+    TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(secret-tool lookup service warnotes-updater)" \
+      || die "no encontré la contraseña de la clave en el keyring (secret-tool lookup service warnotes-updater)"
+  fi
+  if (( DRY )); then log "(dry-run) armaría $IMAGE y compilaría y firmaría deb, rpm y AppImage"; return; fi
+  # Pasan al contenedor por el entorno (-e NOMBRE), nunca en la línea de comandos ni en el log.
+  TAURI_SIGNING_PRIVATE_KEY="$(cat "$KEY")"
+  export TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
   build_image
   mkdir -p "$OUT"
   TMP="$(mktemp -d)"
   local src="$TMP/src"
-  mkdir "$src"
+  mkdir "$src" "$TMP/sig"
   git -C "$ROOT" archive HEAD | tar -x -C "$src"
   log "compilando en el contenedor (log: $OUT/build.log)"
   # Volúmenes con nombre: el registro de crates, npm, target/ y las herramientas del AppImage
@@ -101,7 +116,8 @@ build() {
   # APPIMAGE_EXTRACT_AND_RUN: linuxdeploy es un AppImage y en el contenedor no hay FUSE.
   # shellcheck disable=SC2016  # las variables se expanden dentro del contenedor
   if ! timeout 3600 podman run --rm \
-      -v "$src:/src:Z" -v "$OUT:/out:Z" \
+      -v "$src:/src:Z" -v "$OUT:/out:Z" -v "$TMP/sig:/sig:Z" \
+      -e TAURI_SIGNING_PRIVATE_KEY -e TAURI_SIGNING_PRIVATE_KEY_PASSWORD \
       -v warnotes-cargo-registry:/usr/local/cargo/registry \
       -v warnotes-npm-cache:/root/.npm \
       -v warnotes-target:/target \
@@ -111,18 +127,54 @@ build() {
         npm ci --no-audit --no-fund
         npm run tauri build
         b=/target/release/bundle
-        cp "$b"/deb/*.deb "$b"/rpm/*.rpm "$b"/appimage/*.AppImage /out/' >"$OUT/build.log" 2>&1; then
+        cp "$b"/deb/*.deb "$b"/rpm/*.rpm "$b"/appimage/*.AppImage /out/
+        cp "$b"/deb/*.deb.sig "$b"/rpm/*.rpm.sig "$b"/appimage/*.AppImage.sig /sig/' >"$OUT/build.log" 2>&1; then
     tail -n 30 "$OUT/build.log" >&2
     die "falló la compilación (log completo: $OUT/build.log)"
   fi
   mv "$OUT/build.log" "$OUT/../build-v$VERSION.log"
-  (cd "$OUT" && sha256sum -- *.deb *.rpm *.AppImage >SHA256SUMS)
+  latest_json
+  (cd "$OUT" && sha256sum -- *.deb *.rpm *.AppImage latest.json >SHA256SUMS)
   # glibc más nueva que pide el binario: tiene que ser la de Ubuntu 22.04 (2.35) o menos.
   local glibc
   glibc="$(mkdir "$TMP/rpm" && cd "$TMP/rpm" && rpm2cpio "$OUT"/*.rpm | cpio -id --quiet ./usr/bin/warnotes \
     && objdump -T usr/bin/warnotes | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)" || glibc="?"
   log "listo en $OUT (el binario pide glibc hasta $glibc):"
   (cd "$OUT" && sha256sum -c SHA256SUMS) >&2
+}
+
+# latest.json: lo que la app consulta en .../releases/latest/download/latest.json. Una entrada
+# por tipo de paquete (cada copia se actualiza con el suyo), con la firma de cada archivo y las
+# novedades de esta versión sacadas del CHANGELOG.
+latest_json() {
+  python3 -I - "$OUT" "$TMP/sig" "$VERSION" "$REPO" "$ROOT/CHANGELOG.md" <<'PY'
+import datetime, json, pathlib, re, sys
+out, sig, version, repo, changelog = sys.argv[1:]
+files = {
+    "appimage": f"WarNotes_{version}_amd64.AppImage",
+    "deb": f"WarNotes_{version}_amd64.deb",
+    "rpm": f"WarNotes-{version}-1.x86_64.rpm",
+}
+text = pathlib.Path(changelog).read_text()
+m = re.search(rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|^\[)", text, re.S | re.M)
+if not m:
+    sys.exit(f"CHANGELOG.md no tiene la sección [{version}]")
+platforms = {
+    f"linux-x86_64-{kind}": {
+        "signature": (pathlib.Path(sig) / f"{name}.sig").read_text().strip(),
+        "url": f"https://github.com/{repo}/releases/download/v{version}/{name}",
+    }
+    for kind, name in files.items()
+}
+platforms["linux-x86_64"] = platforms["linux-x86_64-appimage"]
+manifest = {
+    "version": version,
+    "notes": m.group(1).strip(),
+    "pub_date": datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+    "platforms": platforms,
+}
+(pathlib.Path(out) / "latest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+PY
 }
 
 verify() {

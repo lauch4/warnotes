@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { OrderFile, SearchHit, Selection, Startup, VaultInfo, WorkspaceState } from "./types";
+import type { OrderFile, SearchHit, Selection, Startup, UpdateInfo, UpdateProgress, VaultInfo, WorkspaceState } from "./types";
 
 export type ExportFormat = "pdf" | "docx" | "md" | "html";
 
@@ -26,6 +26,11 @@ export interface NoteResult {
 /** Puente con los comandos Rust. Toda escritura de notas pasa por edit.rs (autoverificación) en el backend. */
 export const api = {
   startup: () => invoke<Startup>("get_startup"),
+  /** ¿Hay versión nueva en GitHub Releases? null = esta es la última. */
+  checkUpdate: () => invoke<UpdateInfo | null>("check_update"),
+  /** Baja, verifica la firma, instala y reinicia la app (guardar antes). */
+  installUpdate: () => invoke<void>("install_update"),
+  onUpdateProgress: (cb: (p: UpdateProgress) => void) => listen<UpdateProgress>("update-progress", (e) => cb(e.payload)),
   readNote: (id: string) => invoke<string>("read_note", { id }),
   /** Búsqueda en la vista `scope` (All, Favorites, Trash o carpeta con subcarpetas). */
   search: (query: string, scope: Selection) => invoke<SearchHit[]>("search", { query, scope }),

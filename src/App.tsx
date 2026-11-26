@@ -15,6 +15,7 @@ import { MenuBar, type BarItem, type BarMenu } from "./components/MenuBar";
 import { Preferences } from "./components/Preferences";
 import { About } from "./components/About";
 import { QuickOpen } from "./components/QuickOpen";
+import { UpdateToast, type UpdateStep } from "./components/UpdateToast";
 import { GettingStarted } from "./components/GettingStarted";
 import { DEFAULT_PREFS, withDefaults, type Prefs, type PrefsTab } from "./lib/prefs";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -57,7 +58,7 @@ import {
   normTag,
 } from "./lib/tags";
 import { flattenTree, folderKey, foldersToReveal, notesByTag, type ListRow } from "./lib/tree";
-import { THEMES, type NoteMeta, type SearchHit, type Selection, type Sort, type Startup, type ThemeChoice, type VaultInfo, type Workspace, type WorkspaceState } from "./lib/types";
+import { THEMES, type NoteMeta, type SearchHit, type Selection, type Sort, type Startup, type ThemeChoice, type UpdateInfo, type VaultInfo, type Workspace, type WorkspaceState } from "./lib/types";
 import { usePersisted } from "./lib/usePersisted";
 
 const CUSTOM: Sort = { key: "custom", dir: "asc" };
@@ -80,6 +81,9 @@ interface Layout {
 }
 const DEFAULT_LAYOUT: Layout = { sidebar: SIDEBAR_W.def, list: LIST_W.def, hideSidebar: false, hideList: false, focus: false };
 const FLASH_MS = 1400;
+/** Primera búsqueda de versión nueva: unos segundos después de abrir, para no demorar el arranque. */
+const UPDATE_FIRST_CHECK_MS = 5000;
+const UPDATE_EVERY_MS = 12 * 60 * 60 * 1000;
 /** Tope para guardar al cerrar la ventana (el backend cierra igual a los 8 s). */
 const CLOSE_SAVE_MS = 5000;
 
@@ -91,6 +95,9 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   /** Aviso de éxito (se va solo). */
   const [notice, setNotice] = useState<string | null>(null);
+  /** Versión nueva publicada (solo copias instaladas desde un paquete del release). */
+  const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  const [updateStep, setUpdateStep] = useState<UpdateStep>({ kind: "available" });
   useEffect(() => {
     if (!notice) return;
     const t = window.setTimeout(() => setNotice(null), 6000);
@@ -786,6 +793,44 @@ export default function App() {
     setTheme("custom");
   };
   /** Quit: guarda lo pendiente y cierra (el cierre pasa por onCloseRequested, que vuelve a guardar: no pasa nada). */
+  /** manual = Help → Check for Updates: avisa también si no hay nada nuevo o si falló. */
+  const checkForUpdates = useCallback(async (manual: boolean) => {
+    try {
+      const u = await api.checkUpdate();
+      setUpdate(u);
+      setUpdateStep({ kind: "available" });
+      if (!u && manual) setNotice("WarNotes is up to date.");
+    } catch (e) {
+      if (manual) setError(String(e));
+      else console.warn("[update]", e);
+    }
+  }, []);
+  /** Guarda, baja e instala la versión nueva; el backend reinicia la app. Si vuelve acá, falló. */
+  const installUpdate = useCallback(async () => {
+    setUpdateStep({ kind: "working", progress: null });
+    const unlisten = await api.onUpdateProgress((progress) => setUpdateStep({ kind: "working", progress }));
+    try {
+      await flushBeforeClose();
+      await api.installUpdate();
+    } catch (e) {
+      setError(String(e));
+      setUpdateStep({ kind: "available" });
+    } finally {
+      unlisten();
+    }
+  }, [flushBeforeClose]);
+  // Al abrir (y cada 12 h si queda abierta), si la copia se actualiza sola y está activado.
+  const autoUpdates = Boolean(startup?.updates) && prefs.checkUpdates;
+  useEffect(() => {
+    if (!autoUpdates) return;
+    const first = setTimeout(() => void checkForUpdates(false), UPDATE_FIRST_CHECK_MS);
+    const every = setInterval(() => void checkForUpdates(false), UPDATE_EVERY_MS);
+    return () => {
+      clearTimeout(first);
+      clearInterval(every);
+    };
+  }, [autoUpdates, checkForUpdates]);
+
   const quit = useCallback(async () => {
     await flushBeforeClose();
     await getCurrentWindow().close();
@@ -1104,6 +1149,7 @@ export default function App() {
         item("Getting Started", () => setTour(true)),
         item("Keyboard Shortcuts", () => setPrefsTab("shortcuts"), { keys: "F1" }),
         sep,
+        ...(startup?.updates ? [item("Check for Updates…", () => void checkForUpdates(true))] : []),
         item("About WarNotes", () => setAbout(true)),
       ],
     },
@@ -1299,17 +1345,6 @@ export default function App() {
           onCancel={() => setPendingDrop(null)}
         />
       )}
-      {undo && !error && (
-        <div className="toast ok undo-toast">
-          <span>{undo.text}</span>
-          <button className="link-button" onClick={undoLast} title="Ctrl+Z">
-            Undo
-          </button>
-          <button className="tb" onClick={() => setUndo(null)} title="Dismiss">
-            ×
-          </button>
-        </div>
-      )}
       {prefsTab && (
         <Preferences
           tab={prefsTab}
@@ -1327,6 +1362,7 @@ export default function App() {
           onNoteFont={setNoteFont}
           onUiZoom={setUiZoom}
           onClose={() => setPrefsTab(null)}
+          updates={startup?.updates ?? null}
         />
       )}
       {tour && (
@@ -1339,16 +1375,38 @@ export default function App() {
       )}
       {quickOpen && <QuickOpen notes={notes} onOpen={openFromQuick} onClose={() => setQuickOpen(false)} />}
       {about && <About devBuild={startup?.devBuild ?? false} onClose={() => setAbout(false)} />}
-      {notice && (
-        <div className="toast ok" onClick={() => setNotice(null)} title="Click to dismiss">
-          {notice}
-        </div>
-      )}
-      {error && (
-        <div className="toast warn" onClick={() => setError(null)} title="Click to dismiss">
-          {error}
-        </div>
-      )}
+      <div className="toasts">
+        {undo && !error && (
+          <div className="toast ok undo-toast">
+            <span>{undo.text}</span>
+            <button className="link-button" onClick={undoLast} title="Ctrl+Z">
+              Undo
+            </button>
+            <button className="tb" onClick={() => setUndo(null)} title="Dismiss">
+              ×
+            </button>
+          </div>
+        )}
+        {notice && (
+          <div className="toast ok" onClick={() => setNotice(null)} title="Click to dismiss">
+            {notice}
+          </div>
+        )}
+        {error && (
+          <div className="toast warn" onClick={() => setError(null)} title="Click to dismiss">
+            {error}
+          </div>
+        )}
+        {update && (
+          <UpdateToast
+            info={update}
+            step={updateStep}
+            channel={startup?.updates ?? ""}
+            onInstall={() => void installUpdate()}
+            onLater={() => setUpdate(null)}
+          />
+        )}
+      </div>
     </div>
   );
 }

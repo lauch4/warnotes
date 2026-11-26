@@ -51,6 +51,21 @@ export interface WorkspaceState {
 export interface Startup extends WorkspaceState {
   error: string | null;
   devBuild: boolean;
+  /** Cómo se instaló, si se actualiza sola desde la app; null = Dev, install.sh o build propio. */
+  updates: "appimage" | "deb" | "rpm" | null;
+}
+
+/** Versión nueva publicada (update.rs). */
+export interface UpdateInfo {
+  version: string;
+  current: string;
+  notes: string | null;
+}
+
+export interface UpdateProgress {
+  downloaded: number;
+  total: number | null;
+  installing: boolean;
 }
 
 export type Selection =

@@ -11,12 +11,14 @@ export interface Prefs {
   /** Fuentes (ids de lib/fonts.ts), para cualquier tema. Ausente o "" = la del tema. */
   fontText?: string;
   fontCode?: string;
+  /** Buscar versiones nuevas al abrir (solo copias instaladas desde un paquete del release). */
+  checkUpdates: boolean;
 }
 
 /** Pestañas de la ventana de Preferences. */
 export type PrefsTab = "general" | "appearance" | "fonts" | "shortcuts";
 
-export const DEFAULT_PREFS: Prefs = { dropAction: "ask" };
+export const DEFAULT_PREFS: Prefs = { dropAction: "ask", checkUpdates: true };
 
 /** Preferencias guardadas + las que falten (versiones viejas no tienen todas las claves). */
 export const withDefaults = (p: Partial<Prefs> | null | undefined): Prefs => ({ ...DEFAULT_PREFS, ...(p ?? {}) });
