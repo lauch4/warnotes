@@ -113,15 +113,18 @@ build() {
   log "compilando en el contenedor (log: $OUT/build.log)"
   # Volúmenes con nombre: el registro de crates, npm, target/ y las herramientas del AppImage
   # (que Tauri baja de GitHub) sobreviven entre releases: un corte de DNS no tira la compilación.
+  # :z = etiqueta SELinux compartida, re-etiquetada en cada corrida: linuxdeploy copia libs con
+  # la etiqueta privada del contenedor que las creó, y el siguiente no podía borrarlas
+  # ("Permission denied" al armar el AppImage).
   # APPIMAGE_EXTRACT_AND_RUN: linuxdeploy es un AppImage y en el contenedor no hay FUSE.
   # shellcheck disable=SC2016  # las variables se expanden dentro del contenedor
   if ! timeout 3600 podman run --rm \
       -v "$src:/src:Z" -v "$OUT:/out:Z" -v "$TMP/sig:/sig:Z" \
       -e TAURI_SIGNING_PRIVATE_KEY -e TAURI_SIGNING_PRIVATE_KEY_PASSWORD \
-      -v warnotes-cargo-registry:/usr/local/cargo/registry \
-      -v warnotes-npm-cache:/root/.npm \
-      -v warnotes-target:/target \
-      -v warnotes-tauri-tools:/root/.cache/tauri \
+      -v warnotes-cargo-registry:/usr/local/cargo/registry:z \
+      -v warnotes-npm-cache:/root/.npm:z \
+      -v warnotes-target:/target:z \
+      -v warnotes-tauri-tools:/root/.cache/tauri:z \
       -e CARGO_TARGET_DIR=/target -e APPIMAGE_EXTRACT_AND_RUN=1 -e CI=true \
       -w /src "$IMAGE" bash -euo pipefail -c '
         npm ci --no-audit --no-fund
