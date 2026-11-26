@@ -128,6 +128,7 @@ build() {
       -e CARGO_TARGET_DIR=/target -e APPIMAGE_EXTRACT_AND_RUN=1 -e CI=true \
       -w /src "$IMAGE" bash -euo pipefail -c '
         npm ci --no-audit --no-fund
+        rm -rf /target/release/bundle   # paquetes de versiones anteriores (el volumen persiste)
         npm run tauri build
         b=/target/release/bundle
         cp "$b"/deb/*.deb "$b"/rpm/*.rpm "$b"/appimage/*.AppImage /out/
