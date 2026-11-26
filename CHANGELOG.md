@@ -6,6 +6,19 @@ All notable changes to WarNotes are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-11-26
+
+### Fixed
+
+- A bug in one action shows an error instead of freezing or closing the app; the details go
+  to `crash.log` (`~/.local/share/app.warnotes/logs/`).
+- Opening WarNotes again brings the open window to the front instead of starting a second copy
+  that would write the same notes.
+- The window appears already drawn (no white flash), and closing never hangs: it saves first,
+  and closes anyway if the window stops answering.
+- Packages are built on Ubuntu 22.04: they now install on Ubuntu 22.04+, Debian 12+ and
+  Fedora (1.0.0 needed glibc 2.39 or newer).
+
 ## [1.0.0] - 2026-11-25
 
 First version: everything below is new.
@@ -42,12 +55,6 @@ First version: everything below is new.
 - Narrow windows: panes shrink, then hide.
 - A five-step getting-started tour on first launch (Help → Getting Started shows it again).
 
-### Reliability
-
-- A bug in one action shows an error instead of freezing or closing the app; the details go
-  to `crash.log`.
-- Opening WarNotes again brings the open window to the front instead of starting a second copy.
-- The window appears already drawn (no white flash), and closing never hangs: it saves first.
-
-[Unreleased]: https://github.com/lauch4/warnotes/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/lauch4/warnotes/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/lauch4/warnotes/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/lauch4/warnotes/releases/tag/v1.0.0
