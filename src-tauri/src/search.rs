@@ -22,6 +22,8 @@ use tantivy::{Index, IndexReader, IndexWriter, ReloadPolicy, TantivyDocument, Te
 const TOKENIZER: &str = "fold";
 const MAX_HITS: usize = 200;
 const SNIPPET_CHARS: usize = 170;
+/// Hasta dónde se buscan coincidencias para el fragmento (bytes del cuerpo).
+const SNIPPET_SCAN_BYTES: usize = 256 * 1024;
 
 fn analyzer() -> TextAnalyzer {
     TextAnalyzer::builder(SimpleTokenizer::default())
@@ -447,31 +449,42 @@ impl SearchIndex {
         let searcher = self.reader.searcher();
         let top = searcher.search(&BooleanQuery::new(clauses), &TopDocs::with_limit(MAX_HITS).order_by_score())?;
         let mut hits = Vec::with_capacity(top.len());
+        let mut memo = HashMap::new();
         for (score, addr) in top {
             let doc: TantivyDocument = searcher.doc(addr)?;
             let get = |f: Field| doc.get_first(f).and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
             let (id, title, body) = (get(self.f.id), get(self.f.title), get(self.f.body));
+            let title_ranges = self.matches(&title, &marks, &mut memo);
             hits.push(Hit {
                 id,
                 score,
-                title_html: self.highlight(&title, &marks, 0, title.len()),
-                snippet_html: self.snippet(&body, &marks),
+                title_html: highlight(&title, &title_ranges, 0, title.len()),
+                snippet_html: self.snippet(&body, &marks, &mut memo),
             });
         }
         Ok(hits)
     }
 
-    /// Rangos (bytes) de las palabras del texto que coinciden con la consulta.
-    fn matches(&mut self, text: &str, marks: &[(String, bool)]) -> Vec<(usize, usize)> {
+    /// Rangos (bytes) de las palabras del texto que coinciden con la consulta, en orden.
+    /// `memo` guarda la decisión por palabra durante una búsqueda: en un cuerpo largo las
+    /// mismas palabras se repiten miles de veces y el chequeo de typos es lo caro.
+    fn matches(&mut self, text: &str, marks: &[(String, bool)], memo: &mut HashMap<String, bool>) -> Vec<(usize, usize)> {
         let mut out = Vec::new();
         let mut stream = self.analyzer.token_stream(text);
         while stream.advance() {
             let t = stream.token();
-            let hit = marks.iter().any(|(m, prefix)| {
-                t.text == *m
-                    || (*prefix && t.text.starts_with(m.as_str()))
-                    || (typo_distance(m) > 0 && levenshtein_within(&t.text, m, typo_distance(m) as usize))
-            });
+            let hit = match memo.get(&t.text) {
+                Some(&hit) => hit,
+                None => {
+                    let hit = marks.iter().any(|(m, prefix)| {
+                        t.text == *m
+                            || (*prefix && t.text.starts_with(m.as_str()))
+                            || (typo_distance(m) > 0 && levenshtein_within(&t.text, m, typo_distance(m) as usize))
+                    });
+                    memo.insert(t.text.clone(), hit);
+                    hit
+                }
+            };
             if hit {
                 out.push((t.offset_from, t.offset_to));
             }
@@ -479,39 +492,21 @@ impl SearchIndex {
         out
     }
 
-    fn highlight(&mut self, text: &str, marks: &[(String, bool)], from: usize, to: usize) -> String {
-        // Nunca un rango al revés: un slice inválido tira la app entera.
-        let to = floor_boundary(text, to);
-        let from = floor_boundary(text, from.min(to));
-        let ranges = self.matches(text, marks);
-        let mut html = String::new();
-        let mut pos = from;
-        for (a, b) in ranges.into_iter().filter(|(a, b)| *a >= from && *b <= to) {
-            if a < pos {
-                continue;
-            }
-            html.push_str(&escape_html(&text[pos..a]));
-            html.push_str("<mark>");
-            html.push_str(&escape_html(&text[a..b]));
-            html.push_str("</mark>");
-            pos = b;
-        }
-        html.push_str(&escape_html(&text[pos..to]));
-        html
-    }
-
     /// Ventana de ~170 caracteres con más coincidencias (o el comienzo si no hay).
-    fn snippet(&mut self, body: &str, marks: &[(String, bool)]) -> String {
-        let flat = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
-        let body = flat(body);
-        let ranges = self.matches(&body, marks);
+    fn snippet(&mut self, body: &str, marks: &[(String, bool)], memo: &mut HashMap<String, bool>) -> String {
+        let body = body.split_whitespace().collect::<Vec<_>>().join(" ");
+        // Una nota enorme (un log pegado) no se recorre entera: el fragmento sale de su primera parte.
+        let scan = floor_boundary(&body, SNIPPET_SCAN_BYTES);
+        let ranges = self.matches(&body[..scan], marks, memo);
+        // Los rangos vienen ordenados y no se pisan: contar los de una ventana es una búsqueda binaria.
         let (start, end) = match ranges
             .iter()
             .map(|(a, _)| {
                 let from = floor_boundary(&body, a.saturating_sub(40));
                 let to = floor_boundary(&body, from + SNIPPET_CHARS);
-                let count = ranges.iter().filter(|(x, y)| *x >= from && *y <= to).count();
-                (count, from, to)
+                let lo = ranges.partition_point(|(x, _)| *x < from);
+                let hi = ranges.partition_point(|(_, y)| *y <= to);
+                (hi.saturating_sub(lo), from, to)
             })
             .max_by(|x, y| x.0.cmp(&y.0).then(y.1.cmp(&x.1)))
         {
@@ -526,12 +521,33 @@ impl SearchIndex {
         if start > 0 {
             html.push('…');
         }
-        html.push_str(&self.highlight(&body, marks, start, end));
+        html.push_str(&highlight(&body, &ranges, start, end));
         if end < body.len() {
             html.push('…');
         }
         html
     }
+}
+
+/// `text[from..to]` escapado, con `<mark>` en los rangos que caen adentro.
+fn highlight(text: &str, ranges: &[(usize, usize)], from: usize, to: usize) -> String {
+    // Nunca un rango al revés: un slice inválido tira la app entera.
+    let to = floor_boundary(text, to);
+    let from = floor_boundary(text, from.min(to));
+    let mut html = String::new();
+    let mut pos = from;
+    for &(a, b) in ranges.iter().filter(|(a, b)| *a >= from && *b <= to) {
+        if a < pos {
+            continue;
+        }
+        html.push_str(&escape_html(&text[pos..a]));
+        html.push_str("<mark>");
+        html.push_str(&escape_html(&text[a..b]));
+        html.push_str("</mark>");
+        pos = b;
+    }
+    html.push_str(&escape_html(&text[pos..to]));
+    html
 }
 
 #[cfg(test)]
@@ -629,10 +645,10 @@ mod tests {
             "x".repeat(500),
             format!("{} zabbix {}", "ñ".repeat(150), "é".repeat(150)),
         ] {
-            let html = idx.snippet(&body, &marks);
+            let html = idx.snippet(&body, &marks, &mut HashMap::new());
             assert!(!html.is_empty());
         }
-        let html = idx.snippet(&format!("{}{url} fin", "palabra ".repeat(20)), &marks);
+        let html = idx.snippet(&format!("{}{url} fin", "palabra ".repeat(20)), &marks, &mut HashMap::new());
         assert!(html.contains("<mark>zabbix</mark>"), "{html}");
     }
 
@@ -644,6 +660,92 @@ mod tests {
         let notes: Vec<NoteMeta> = vault.scan().into_iter().filter(|n| n.id != "Subconsultas.md").collect();
         idx.sync(&vault, &notes).unwrap();
         assert!(!ids(&mut idx, "subconsultas ", Scope::All).contains(&"Subconsultas.md".to_string()));
+    }
+
+    /// El fragmento elige la ventana con más coincidencias, no la primera.
+    #[test]
+    fn snippet_prefers_densest_window() {
+        let mut idx = SearchIndex::new().unwrap();
+        let marks = vec![("nginx".to_string(), false)];
+        let body = format!("nginx al principio {} nginx reload, nginx -t y nginx status {}", "relleno ".repeat(60), "fin ".repeat(60));
+        let html = idx.snippet(&body, &marks, &mut HashMap::new());
+        assert_eq!(html.matches("<mark>").count(), 3, "{html}");
+        assert!(html.starts_with('…'), "{html}");
+    }
+
+    /// Carpeta sintética del tamaño de un vault real (~450 notas, unas cuantas enormes:
+    /// logs y configs pegados). Medición, no test: `cargo test --release -- --ignored --nocapture bench_`.
+    #[test]
+    #[ignore]
+    fn bench_search_large_vault() {
+        let dir = std::env::temp_dir().join(format!("warnotes-bench-{}", std::process::id()));
+        let notes_dir = dir.join("notes");
+        std::fs::create_dir_all(&notes_dir).unwrap();
+        std::fs::create_dir_all(dir.join("attachments")).unwrap();
+        let words: Vec<&str> = "de la el en con para por que una los servidor server config configuracion configuration \
+            kubernetes pod deploy deployment service ingress nginx apache websphere ansible playbook docker container \
+            imagen image red network proxy zabbix dns firewall puerto port usuario user grupo group permiso error warning \
+            info debug log logs archivo file disco disk volumen volume lvm storage backup restore base datos database \
+            select join where tabla table index indice cluster node nodo memoria memory cpu proceso process systemd \
+            journal script bash shell variable funcion function certificado certificate tls ssl clave key token"
+            .split_whitespace()
+            .collect();
+        let mut seed: u64 = 42;
+        let mut rnd = |n: usize| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((seed >> 33) as usize) % n
+        };
+        let mut total = 0usize;
+        for i in 0..450 {
+            let big = i % 13 == 0; // ~35 notas de 100-400 KB
+            let target = if big { 100_000 + rnd(300_000) } else { 1_000 + rnd(8_000) };
+            let mut body = String::with_capacity(target + 200);
+            body.push_str(&format!("# Nota {i}\n\n"));
+            while body.len() < target {
+                match rnd(10) {
+                    0 => body.push_str(&format!(
+                        "https://docs.example.com/{}/{}?q={}\n",
+                        words[rnd(words.len())],
+                        "x".repeat(rnd(300)),
+                        words[rnd(words.len())]
+                    )),
+                    1 | 2 if big => body.push_str(&format!(
+                        "2026-11-{:02}T10:{:02}:00 host{} {}[{}]: {} {} {} {}\n",
+                        1 + rnd(28), rnd(60), rnd(9), words[rnd(words.len())], rnd(99999),
+                        words[rnd(words.len())], words[rnd(words.len())], words[rnd(words.len())], words[rnd(words.len())]
+                    )),
+                    _ => {
+                        for _ in 0..12 {
+                            body.push_str(words[rnd(words.len())]);
+                            body.push(' ');
+                        }
+                        body.push('\n');
+                    }
+                }
+            }
+            total += body.len();
+            let tag = format!("Area{}/Sub{}", rnd(8), rnd(5));
+            let text = format!("---\ntitle: Nota {i} {}\ntags: [{tag}]\n---\n\n{body}", words[rnd(words.len())]);
+            std::fs::write(notes_dir.join(format!("Nota {i}.md")), text).unwrap();
+        }
+        let vault = Vault::open(&dir).unwrap();
+        let notes = vault.scan();
+        let t = std::time::Instant::now();
+        let mut idx = SearchIndex::new().unwrap();
+        idx.sync(&vault, &notes).unwrap();
+        eprintln!("{} notas, {:.1} MB, índice en {:?}", notes.len(), total as f64 / 1e6, t.elapsed());
+        let typing = ["c", "co", "con", "conf", "confi", "config", "configu", "configur", "configura", "configuracion"];
+        let others = ["de", "la ", "server", "kubernetes ", "zabbix", "error log", "\"base datos\"", "deploy -nginx"];
+        let mut worst = std::time::Duration::ZERO;
+        for q in typing.iter().chain(others.iter()) {
+            let t = std::time::Instant::now();
+            let hits = idx.search(q, &Scope::All).unwrap();
+            let e = t.elapsed();
+            worst = worst.max(e);
+            eprintln!("{q:>16}: {:>3} resultados en {e:?}", hits.len());
+        }
+        eprintln!("peor búsqueda: {worst:?}");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

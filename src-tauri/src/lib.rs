@@ -22,6 +22,9 @@ use tauri_plugin_opener::OpenerExt;
 use vault::{Vault, VaultInfo};
 use workspace::{Config, Workspace};
 
+/// Los comandos son `#[tauri::command(async)]`: los síncronos corren en el hilo de GTK, y una
+/// búsqueda o un guardado lento congelaba la ventana ("no responde"). La excepción es get_startup:
+/// corre una vez, al abrir. El Mutex los ordena entre sí.
 #[derive(Default)]
 struct AppState(Mutex<Inner>);
 
@@ -155,6 +158,11 @@ fn rescan(app: &AppHandle) {
         let mut inner = state.0.lock().unwrap();
         let Some(vault) = inner.vault.as_ref() else { return };
         let notes = vault.scan();
+        // Cada escritura propia también despierta al watcher. Si el disco quedó igual a lo que
+        // la UI ya tiene, no se avisa: si no, la UI repetía la búsqueda por cada nota movida.
+        if notes == inner.notes {
+            return;
+        }
         let info = vault.info(notes.clone());
         store_scan(&mut inner, notes);
         info
@@ -257,13 +265,13 @@ fn get_startup(state: State<'_, AppState>) -> Startup {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn read_note(state: State<'_, AppState>, id: String) -> Result<String, String> {
     let inner = state.0.lock().unwrap();
     inner.vault.as_ref().ok_or("no data directory open")?.read_body(&id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn open_attachment(app: AppHandle, state: State<'_, AppState>, name: String) -> Result<(), String> {
     let path = {
         let inner = state.0.lock().unwrap();
@@ -276,7 +284,7 @@ fn open_attachment(app: AppHandle, state: State<'_, AppState>, name: String) -> 
 
 /// Guarda el orden manual de una lista. Único comando que escribe en el data dir,
 /// y solo en `.warnotes/order.json` (ver order.rs).
-#[tauri::command]
+#[tauri::command(async)]
 fn set_list_order(
     state: State<'_, AppState>,
     key: String,
@@ -304,7 +312,7 @@ fn with_vault<T>(
 }
 
 /// Búsqueda dentro de la vista actual (`scope`): All, Favorites, Trash o una carpeta.
-#[tauri::command]
+#[tauri::command(async)]
 fn search(state: State<'_, AppState>, query: String, scope: search::Scope) -> Result<Vec<search::Hit>, String> {
     let mut inner = state.0.lock().unwrap();
     let index = inner.search.as_mut().ok_or("search index not ready")?;
@@ -335,7 +343,7 @@ fn clean_folders(folders: &[String]) -> Vec<String> {
 }
 
 /// Cambia las carpetas de una nota (= su `tags:` de Notable).
-#[tauri::command]
+#[tauri::command(async)]
 fn set_note_folders(state: State<'_, AppState>, id: String, folders: Vec<String>) -> Result<VaultInfo, String> {
     let clean = clean_folders(&folders);
     with_vault(&state, |v| v.set_note_folders(&id, &clean)).map(|(_, info)| info)
@@ -360,7 +368,7 @@ struct BulkResult {
 
 /// Acciones en bloque (mover/agregar a carpeta, papelera, deshacer). Cada nota se
 /// escribe por separado y de forma atómica; una que falla no frena a las demás.
-#[tauri::command]
+#[tauri::command(async)]
 fn update_notes(state: State<'_, AppState>, changes: Vec<NoteChange>) -> Result<BulkResult, String> {
     let (failed, vault) = with_vault(&state, |v| {
         let mut failed = Vec::new();
@@ -382,7 +390,7 @@ fn update_notes(state: State<'_, AppState>, changes: Vec<NoteChange>) -> Result<
 }
 
 /// Favorito, pin y papelera (Move to Trash / Restore): campos del front matter.
-#[tauri::command]
+#[tauri::command(async)]
 fn set_note_flags(
     state: State<'_, AppState>,
     id: String,
@@ -398,18 +406,18 @@ fn set_note_flags(
 }
 
 /// Guarda lo escrito en el editor. No pisa si el archivo cambió en disco desde `expected_mtime`.
-#[tauri::command]
+#[tauri::command(async)]
 fn save_note(state: State<'_, AppState>, id: String, body: String, expected_mtime: i64) -> Result<VaultInfo, String> {
     with_vault(&state, |v| v.save_body(&id, &body, expected_mtime)).map(|(_, info)| info)
 }
 
 /// Al terminar de editar: el archivo pasa a llamarse como el título (como Notable).
-#[tauri::command]
+#[tauri::command(async)]
 fn rename_note_to_title(state: State<'_, AppState>, id: String) -> Result<NoteResult, String> {
     with_vault(&state, |v| v.rename_to_title(&id)).map(|(id, vault)| NoteResult { id, vault })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn create_note(state: State<'_, AppState>, folder: Option<String>, favorited: bool) -> Result<NoteResult, String> {
     let folder = folder.map(|f| crate::folders::normalize(&f));
     with_vault(&state, |v| v.create_note("Untitled", folder.as_deref(), favorited))
@@ -425,14 +433,14 @@ struct AttachResult {
 }
 
 /// Arrastrar archivos a la nota: se copian a `attachments/` y se registran en la nota.
-#[tauri::command]
+#[tauri::command(async)]
 fn import_attachments(state: State<'_, AppState>, id: String, paths: Vec<PathBuf>) -> Result<AttachResult, String> {
     with_vault(&state, |v| paths.iter().map(|p| v.import_attachment(&id, p)).collect::<Result<Vec<_>, _>>())
         .map(|(names, vault)| AttachResult { names, vault })
 }
 
 /// Pegar una imagen del portapapeles (bytes en base64).
-#[tauri::command]
+#[tauri::command(async)]
 fn save_attachment_data(state: State<'_, AppState>, id: String, name: String, data: String) -> Result<AttachResult, String> {
     use base64::Engine;
     let bytes = base64::engine::general_purpose::STANDARD.decode(data.as_bytes()).map_err(|e| e.to_string())?;
@@ -441,18 +449,18 @@ fn save_attachment_data(state: State<'_, AppState>, id: String, name: String, da
 }
 
 /// Saca un adjunto de la lista de la nota (el archivo no se borra).
-#[tauri::command]
+#[tauri::command(async)]
 fn remove_attachment(state: State<'_, AppState>, id: String, name: String) -> Result<VaultInfo, String> {
     with_vault(&state, |v| v.remove_attachment(&id, &name)).map(|(_, info)| info)
 }
 
 /// Va a la papelera del sistema (recuperable desde el gestor de archivos), nunca `rm`.
-#[tauri::command]
+#[tauri::command(async)]
 fn delete_note_permanently(state: State<'_, AppState>, id: String) -> Result<VaultInfo, String> {
     with_vault(&state, |v| v.trash_note(&id)).map(|(_, info)| info)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn open_note_external(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
     let path = {
         let inner = state.0.lock().unwrap();
@@ -464,7 +472,7 @@ fn open_note_external(app: AppHandle, state: State<'_, AppState>, id: String) ->
 }
 
 /// Crea una carpeta (puede quedar vacía) en `.warnotes/folders.json`.
-#[tauri::command]
+#[tauri::command(async)]
 fn create_folder(state: State<'_, AppState>, path: String) -> Result<VaultInfo, String> {
     let inner = state.0.lock().unwrap();
     let vault = inner.vault.as_ref().ok_or("no data directory open")?;
@@ -600,7 +608,7 @@ fn prepare_workspace_dir(app: &AppHandle, picked: PathBuf) -> Result<Option<Path
     Ok(Some(path))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn switch_workspace(app: AppHandle, path: PathBuf) -> Result<WorkspaceState, String> {
     if !app.state::<AppState>().0.lock().unwrap().config.contains(&path) {
         return Err(format!("{} is not in the workspace list", path.display()));
@@ -614,7 +622,7 @@ fn switch_workspace(app: AppHandle, path: PathBuf) -> Result<WorkspaceState, Str
 }
 
 /// Quita de la lista. No borra ni modifica ningún archivo de la carpeta.
-#[tauri::command]
+#[tauri::command(async)]
 fn remove_workspace(app: AppHandle, path: PathBuf) -> Result<WorkspaceState, String> {
     let next = {
         let state = app.state::<AppState>();

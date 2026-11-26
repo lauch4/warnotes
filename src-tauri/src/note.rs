@@ -13,7 +13,7 @@ pub const NOTE_EXTENSIONS: &[&str] = &[
     "md", "mkd", "mdwn", "mdown", "markdown", "markdn", "mdtxt", "mdtext", "txt",
 ];
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NoteMeta {
     /// Ruta relativa a `notes/`, con `/` como separador. Es la identidad de la nota.
