@@ -6,7 +6,9 @@ All notable changes to WarNotes are listed here. The format follows
 
 ## [Unreleased]
 
-First public version: everything below is new.
+## [1.0.0] - 2026-11-25
+
+First version: everything below is new.
 
 ### Notes and folders
 
@@ -39,3 +41,6 @@ First public version: everything below is new.
 - Classic menu bar, Preferences (Ctrl+,) and a keyboard shortcuts list (F1).
 - Narrow windows: panes shrink, then hide.
 - A five-step getting-started tour on first launch (Help → Getting Started shows it again).
+
+[Unreleased]: https://github.com/lauch4/warnotes/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/lauch4/warnotes/releases/tag/v1.0.0
