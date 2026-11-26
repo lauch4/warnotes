@@ -167,6 +167,11 @@ The rpm and the deb add WarNotes to your app menu and install what it needs (Web
 download: `sha256sum -c SHA256SUMS --ignore-missing`. To uninstall: `sudo dnf remove war-notes` or
 `sudo apt remove war-notes`; your notes stay where they are.
 
+**Updates** (from 1.1.0): when a new version is out, WarNotes shows a notice; **Update and restart**
+downloads it, checks its signature and installs it (the rpm and the deb ask for your password, like any
+system update). Help → Check for Updates looks right away, and Preferences → General turns the automatic
+check off. WarNotes only asks GitHub for the latest version; it sends nothing about you or your notes.
+
 ### From source, for your user
 
 No root needed:
