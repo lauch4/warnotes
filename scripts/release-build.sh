@@ -96,7 +96,8 @@ build() {
   mkdir "$src"
   git -C "$ROOT" archive HEAD | tar -x -C "$src"
   log "compilando en el contenedor (log: $OUT/build.log)"
-  # Volúmenes con nombre: el registro de crates, npm y target/ sobreviven entre releases.
+  # Volúmenes con nombre: el registro de crates, npm, target/ y las herramientas del AppImage
+  # (que Tauri baja de GitHub) sobreviven entre releases: un corte de DNS no tira la compilación.
   # APPIMAGE_EXTRACT_AND_RUN: linuxdeploy es un AppImage y en el contenedor no hay FUSE.
   # shellcheck disable=SC2016  # las variables se expanden dentro del contenedor
   if ! timeout 3600 podman run --rm \
@@ -104,6 +105,7 @@ build() {
       -v warnotes-cargo-registry:/usr/local/cargo/registry \
       -v warnotes-npm-cache:/root/.npm \
       -v warnotes-target:/target \
+      -v warnotes-tauri-tools:/root/.cache/tauri \
       -e CARGO_TARGET_DIR=/target -e APPIMAGE_EXTRACT_AND_RUN=1 -e CI=true \
       -w /src "$IMAGE" bash -euo pipefail -c '
         npm ci --no-audit --no-fund
