@@ -7,14 +7,17 @@ mod order;
 mod search;
 mod vault;
 mod workspace;
+#[cfg(test)]
+mod robustness_tests;
 
 use notify::event::{AccessKind, AccessMode};
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
@@ -27,6 +30,55 @@ use workspace::{Config, Workspace};
 /// corre una vez, al abrir. El Mutex los ordena entre sí.
 #[derive(Default)]
 struct AppState(Mutex<Inner>);
+
+impl AppState {
+    /// Si un comando entra en pánico con el lock tomado, el Mutex queda "envenenado" y, con
+    /// `unwrap()`, todos los comandos siguientes fallaban también: la app quedaba muerta. El
+    /// estado se usa igual; el próximo escaneo del disco lo pone al día.
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Registro de errores internos: ~/.local/share/app.warnotes/logs/crash.log.
+static CRASH_LOG: OnceLock<PathBuf> = OnceLock::new();
+const CRASH_LOG_MAX: u64 = 1_000_000;
+
+/// Cada pánico queda en crash.log (fecha, versión, hilo y lugar del código), además del mensaje de
+/// siempre en stderr (el journal): así un "se colgó" se puede diagnosticar después.
+fn install_crash_log(app: &AppHandle) {
+    let Ok(dir) = app.path().app_log_dir() else { return };
+    let path = dir.join("crash.log");
+    let _ = CRASH_LOG.set(path.clone());
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        default_hook(info);
+        let _ = fs::create_dir_all(&dir);
+        if fs::metadata(&path).is_ok_and(|m| m.len() > CRASH_LOG_MAX) {
+            let _ = fs::rename(&path, dir.join("crash.old.log"));
+        }
+        if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(&path) {
+            use std::io::Write;
+            let thread = std::thread::current();
+            let _ = writeln!(
+                f,
+                "{} WarNotes {} [thread {}] {info}",
+                chrono::Local::now().to_rfc3339(),
+                env!("CARGO_PKG_VERSION"),
+                thread.name().unwrap_or("?")
+            );
+        }
+    }));
+}
+
+/// Un pánico dentro de un comando vuelve como error y la UI lo muestra. Sin esto, la tarea moría
+/// en silencio y la ventana esperaba para siempre una respuesta (no guardaba, no cerraba).
+fn guard<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|_| {
+        let log = CRASH_LOG.get().map_or_else(|| "the system journal".into(), |p| p.display().to_string());
+        Err(format!("WarNotes hit a bug and stopped that action. Details: {log}"))
+    })
+}
 
 #[derive(Default)]
 struct Inner {
@@ -155,7 +207,7 @@ fn startup_config(app: &AppHandle) -> (Config, bool) {
 fn rescan(app: &AppHandle) {
     let state = app.state::<AppState>();
     let info = {
-        let mut inner = state.0.lock().unwrap();
+        let mut inner = state.lock();
         let Some(vault) = inner.vault.as_ref() else { return };
         let notes = vault.scan();
         // Cada escritura propia también despierta al watcher. Si el disco quedó igual a lo que
@@ -215,7 +267,9 @@ fn start_watcher(app: &AppHandle, notes_dir: &Path) -> Result<RecommendedWatcher
                     Err(RecvTimeoutError::Disconnected) => return,
                 }
             }
-            rescan(&handle);
+            // Un pánico al re-escanear no mata este hilo: si no, los cambios hechos desde afuera
+            // (otro editor, Dropbox) dejaban de verse sin aviso.
+            let _ = catch_unwind(AssertUnwindSafe(|| rescan(&handle)));
         }
     });
     Ok(watcher)
@@ -239,7 +293,7 @@ fn open_vault(app: &AppHandle, dir: &Path) -> Result<VaultInfo, String> {
         .ok();
     eprintln!("[vault] opened: {} (search index: {:?})", vault.root().display(), started.elapsed());
     let state = app.state::<AppState>();
-    let mut inner = state.0.lock().unwrap();
+    let mut inner = state.lock();
     inner.vault = Some(vault);
     inner.notes = notes;
     inner.search = search;
@@ -257,7 +311,7 @@ fn close_vault(inner: &mut Inner) {
 
 #[tauri::command]
 fn get_startup(state: State<'_, AppState>) -> Startup {
-    let inner = state.0.lock().unwrap();
+    let inner = state.lock();
     Startup {
         ws: workspace_state(&inner),
         error: inner.error.clone(),
@@ -267,19 +321,23 @@ fn get_startup(state: State<'_, AppState>) -> Startup {
 
 #[tauri::command(async)]
 fn read_note(state: State<'_, AppState>, id: String) -> Result<String, String> {
-    let inner = state.0.lock().unwrap();
-    inner.vault.as_ref().ok_or("no data directory open")?.read_body(&id)
+    guard(|| {
+        let inner = state.lock();
+        inner.vault.as_ref().ok_or("no data directory open")?.read_body(&id)
+    })
 }
 
 #[tauri::command(async)]
 fn open_attachment(app: AppHandle, state: State<'_, AppState>, name: String) -> Result<(), String> {
-    let path = {
-        let inner = state.0.lock().unwrap();
-        inner.vault.as_ref().ok_or("no data directory open")?.attachment_path(&name)?
-    };
-    app.opener()
-        .open_path(path.to_string_lossy(), None::<&str>)
-        .map_err(|e| e.to_string())
+    guard(|| {
+        let path = {
+            let inner = state.lock();
+            inner.vault.as_ref().ok_or("no data directory open")?.attachment_path(&name)?
+        };
+        app.opener()
+            .open_path(path.to_string_lossy(), None::<&str>)
+            .map_err(|e| e.to_string())
+    })
 }
 
 /// Guarda el orden manual de una lista. Único comando que escribe en el data dir,
@@ -291,37 +349,39 @@ fn set_list_order(
     ids: Vec<String>,
     active: bool,
 ) -> Result<order::OrderFile, String> {
-    let inner = state.0.lock().unwrap();
-    let vault = inner.vault.as_ref().ok_or("no data directory open")?;
-    order::set_list(vault.root(), &key, ids, active)
+    guard(|| {
+        let inner = state.lock();
+        let vault = inner.vault.as_ref().ok_or("no data directory open")?;
+        order::set_list(vault.root(), &key, ids, active)
+    })
 }
 
 /// Ejecuta una operación sobre el vault abierto y devuelve el vault re-escaneado.
+/// Cubre casi todos los comandos que escriben: un pánico adentro vuelve como error (ver guard).
 fn with_vault<T>(
     state: &State<'_, AppState>,
     op: impl FnOnce(&Vault) -> Result<T, String>,
 ) -> Result<(T, VaultInfo), String> {
-    let mut inner = state.0.lock().unwrap();
-    let (out, info) = {
-        let vault = inner.vault.as_ref().ok_or("no data directory open")?;
-        let out = op(vault)?;
-        (out, vault.info(vault.scan()))
-    };
-    store_scan(&mut inner, info.notes.clone());
-    Ok((out, info))
+    guard(|| {
+        let mut inner = state.lock();
+        let (out, info) = {
+            let vault = inner.vault.as_ref().ok_or("no data directory open")?;
+            let out = op(vault)?;
+            (out, vault.info(vault.scan()))
+        };
+        store_scan(&mut inner, info.notes.clone());
+        Ok((out, info))
+    })
 }
 
 /// Búsqueda dentro de la vista actual (`scope`): All, Favorites, Trash o una carpeta.
 #[tauri::command(async)]
 fn search(state: State<'_, AppState>, query: String, scope: search::Scope) -> Result<Vec<search::Hit>, String> {
-    let mut inner = state.0.lock().unwrap();
-    let index = inner.search.as_mut().ok_or("search index not ready")?;
-    // Un bug al buscar (texto raro en una nota) devuelve un error en vez de cerrar la app y
-    // perder lo que estás escribiendo. El mensaje del pánico queda en el journal.
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| index.search(&query, &scope))) {
-        Ok(result) => result.map_err(|e| e.to_string()),
-        Err(_) => Err("Search failed on these words (a WarNotes bug). Try other words.".into()),
-    }
+    guard(|| {
+        let mut inner = state.lock();
+        let index = inner.search.as_mut().ok_or("search index not ready")?;
+        index.search(&query, &scope).map_err(|e| e.to_string())
+    })
 }
 
 #[derive(Serialize)]
@@ -462,22 +522,26 @@ fn delete_note_permanently(state: State<'_, AppState>, id: String) -> Result<Vau
 
 #[tauri::command(async)]
 fn open_note_external(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
-    let path = {
-        let inner = state.0.lock().unwrap();
-        inner.vault.as_ref().ok_or("no data directory open")?.note_file(&id)?
-    };
-    app.opener()
-        .open_path(path.to_string_lossy(), None::<&str>)
-        .map_err(|e| e.to_string())
+    guard(|| {
+        let path = {
+            let inner = state.lock();
+            inner.vault.as_ref().ok_or("no data directory open")?.note_file(&id)?
+        };
+        app.opener()
+            .open_path(path.to_string_lossy(), None::<&str>)
+            .map_err(|e| e.to_string())
+    })
 }
 
 /// Crea una carpeta (puede quedar vacía) en `.warnotes/folders.json`.
 #[tauri::command(async)]
 fn create_folder(state: State<'_, AppState>, path: String) -> Result<VaultInfo, String> {
-    let inner = state.0.lock().unwrap();
-    let vault = inner.vault.as_ref().ok_or("no data directory open")?;
-    crate::folders::add(vault.root(), &path)?;
-    Ok(vault.info(inner.notes.clone()))
+    guard(|| {
+        let inner = state.lock();
+        let vault = inner.vault.as_ref().ok_or("no data directory open")?;
+        crate::folders::add(vault.root(), &path)?;
+        Ok(vault.info(inner.notes.clone()))
+    })
 }
 
 #[derive(Deserialize)]
@@ -499,13 +563,13 @@ async fn export_note(
     path: PathBuf,
     html: Option<String>,
 ) -> Result<(), String> {
-    let (body, title, attachments, root) = {
+    let (body, title, attachments, root) = guard(|| {
         let state = app.state::<AppState>();
-        let inner = state.0.lock().unwrap();
+        let inner = state.lock();
         let vault = inner.vault.as_ref().ok_or("no data directory open")?;
         let title = inner.notes.iter().find(|n| n.id == id).map(|n| n.title.clone()).unwrap_or_else(|| id.clone());
-        (vault.read_body(&id)?, title, vault.attachments_dir(), vault.root().to_path_buf())
-    };
+        Ok((vault.read_body(&id)?, title, vault.attachments_dir(), vault.root().to_path_buf()))
+    })?;
     let parent = path
         .parent()
         .and_then(|p| p.canonicalize().ok())
@@ -515,13 +579,18 @@ async fn export_note(
     }
     let need_html = || html.clone().ok_or_else(|| "missing rendered HTML".to_string());
     match format {
-        ExportFormat::Md => export::export_markdown(&body, &attachments, &path),
-        ExportFormat::Html => fs::write(&path, export::standalone_html(&title, &need_html()?, &attachments))
-            .map_err(|e| format!("{}: {e}", path.display())),
-        ExportFormat::Docx => fs::write(&path, export::markdown_to_docx(&body, &attachments)?)
-            .map_err(|e| format!("{}: {e}", path.display())),
+        ExportFormat::Md => guard(|| export::export_markdown(&body, &attachments, &path)),
+        ExportFormat::Html => guard(|| {
+            fs::write(&path, export::standalone_html(&title, &need_html()?, &attachments))
+                .map_err(|e| format!("{}: {e}", path.display()))
+        }),
+        ExportFormat::Docx => guard(|| {
+            fs::write(&path, export::markdown_to_docx(&body, &attachments)?)
+                .map_err(|e| format!("{}: {e}", path.display()))
+        }),
         ExportFormat::Pdf => {
-            let doc = export::standalone_html(&title, &need_html()?, &attachments);
+            // print_to_pdf corre en spawn_blocking: si entra en pánico, el JoinError vuelve como error.
+            let doc = guard(|| Ok(export::standalone_html(&title, &need_html()?, &attachments)))?;
             let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("export");
             fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             let stamp = std::time::SystemTime::now()
@@ -553,17 +622,19 @@ async fn add_workspace(app: AppHandle) -> Result<Option<WorkspaceState>, String>
     else {
         return Ok(None);
     };
-    let Some(path) = prepare_workspace_dir(&app, picked.into_path().map_err(|e| e.to_string())?)? else {
-        return Ok(None);
-    };
-    open_vault(&app, &path)?;
-    let state = app.state::<AppState>();
-    let mut inner = state.0.lock().unwrap();
-    let root = inner.vault.as_ref().map(|v| v.root().to_path_buf()).unwrap_or(path);
-    inner.config.add(root.clone());
-    inner.config.active = Some(root);
-    persist(&app, &inner)?;
-    Ok(Some(workspace_state(&inner)))
+    guard(|| {
+        let Some(path) = prepare_workspace_dir(&app, picked.into_path().map_err(|e| e.to_string())?)? else {
+            return Ok(None);
+        };
+        open_vault(&app, &path)?;
+        let state = app.state::<AppState>();
+        let mut inner = state.lock();
+        let root = inner.vault.as_ref().map(|v| v.root().to_path_buf()).unwrap_or(path);
+        inner.config.add(root.clone());
+        inner.config.active = Some(root);
+        persist(&app, &inner)?;
+        Ok(Some(workspace_state(&inner)))
+    })
 }
 
 /// Carpeta elegida como workspace -> carpeta a abrir.
@@ -610,42 +681,50 @@ fn prepare_workspace_dir(app: &AppHandle, picked: PathBuf) -> Result<Option<Path
 
 #[tauri::command(async)]
 fn switch_workspace(app: AppHandle, path: PathBuf) -> Result<WorkspaceState, String> {
-    if !app.state::<AppState>().0.lock().unwrap().config.contains(&path) {
-        return Err(format!("{} is not in the workspace list", path.display()));
-    }
-    open_vault(&app, &path)?;
-    let state = app.state::<AppState>();
-    let mut inner = state.0.lock().unwrap();
-    inner.config.active = Some(path);
-    persist(&app, &inner)?;
-    Ok(workspace_state(&inner))
+    guard(|| {
+        if !app.state::<AppState>().lock().config.contains(&path) {
+            return Err(format!("{} is not in the workspace list", path.display()));
+        }
+        open_vault(&app, &path)?;
+        let state = app.state::<AppState>();
+        let mut inner = state.lock();
+        inner.config.active = Some(path);
+        persist(&app, &inner)?;
+        Ok(workspace_state(&inner))
+    })
 }
 
 /// Quita de la lista. No borra ni modifica ningún archivo de la carpeta.
 #[tauri::command(async)]
 fn remove_workspace(app: AppHandle, path: PathBuf) -> Result<WorkspaceState, String> {
-    let next = {
+    guard(|| {
+        let next = {
+            let state = app.state::<AppState>();
+            let mut inner = state.lock();
+            let was_active = inner.config.active.as_deref() == Some(path.as_path());
+            inner.config.remove(&path);
+            persist(&app, &inner)?;
+            if was_active {
+                close_vault(&mut inner);
+                inner.config.active.clone()
+            } else {
+                None
+            }
+        };
+        if let Some(next) = next {
+            if let Err(e) = open_vault(&app, &next) {
+                app.state::<AppState>().lock().error = Some(e);
+            }
+        }
         let state = app.state::<AppState>();
-        let mut inner = state.0.lock().unwrap();
-        let was_active = inner.config.active.as_deref() == Some(path.as_path());
-        inner.config.remove(&path);
-        persist(&app, &inner)?;
-        if was_active {
-            close_vault(&mut inner);
-            inner.config.active.clone()
-        } else {
-            None
-        }
-    };
-    if let Some(next) = next {
-        if let Err(e) = open_vault(&app, &next) {
-            app.state::<AppState>().0.lock().unwrap().error = Some(e);
-        }
-    }
-    let state = app.state::<AppState>();
-    let inner = state.0.lock().unwrap();
-    Ok(workspace_state(&inner))
+        let inner = state.lock();
+        Ok(workspace_state(&inner))
+    })
 }
+
+/// Más que el tope de la UI para guardar al cerrar (5 s, App.tsx).
+const CLOSE_WATCHDOG: Duration = Duration::from_secs(8);
+const SHOW_FALLBACK: Duration = Duration::from_secs(3);
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -654,24 +733,62 @@ pub fn run() {
     #[cfg(all(target_os = "linux", debug_assertions))]
     gtk::glib::set_prgname(Some("warnotes-dev"));
 
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    // Una sola instancia: abrir WarNotes otra vez trae al frente la ventana que ya está abierta,
+    // en vez de dos procesos escribiendo las mismas notas. Va primero (lo pide el plugin). Dev es
+    // otra app (otro identifier). Los tests con WARNOTES_DATA_DIR quedan afuera: así corren
+    // aunque la app esté abierta.
+    if std::env::var_os("WARNOTES_DATA_DIR").is_none() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }));
+    }
+    builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
+        .on_window_event(|window, event| {
+            // Red de seguridad del cierre: la UI guarda lo pendiente y cierra (onCloseRequested).
+            // Si la UI no responde, a los CLOSE_WATCHDOG la ventana se cierra igual.
+            if matches!(event, tauri::WindowEvent::CloseRequested { .. }) && window.label() == "main" {
+                let w = window.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(CLOSE_WATCHDOG);
+                    let _ = w.destroy();
+                });
+            }
+        })
         .setup(|app| {
             let handle = app.handle().clone();
+            install_crash_log(&handle);
+            // La ventana arranca oculta (tauri.conf.json) y la muestra la UI cuando ya tiene el
+            // tema puesto: sin el destello blanco de WebKit. Si la UI no llegara a hacerlo (un
+            // error al arrancar), se muestra igual a los SHOW_FALLBACK.
+            if let Some(w) = handle.get_webview_window("main") {
+                std::thread::spawn(move || {
+                    std::thread::sleep(SHOW_FALLBACK);
+                    if !w.is_visible().unwrap_or(false) {
+                        let _ = w.show();
+                    }
+                });
+            }
             let (config, persist) = startup_config(&handle);
             let active = config.active.clone();
             {
                 let state = handle.state::<AppState>();
-                let mut inner = state.0.lock().unwrap();
+                let mut inner = state.lock();
                 inner.config = config;
                 inner.persist = persist;
             }
             if let Some(dir) = active {
-                if let Err(e) = open_vault(&handle, &dir) {
+                // Una nota rara no puede impedir que la app abra: el error se ve en la bienvenida.
+                if let Err(e) = guard(|| open_vault(&handle, &dir)) {
                     eprintln!("[vault] {e}");
-                    handle.state::<AppState>().0.lock().unwrap().error = Some(e);
+                    handle.state::<AppState>().lock().error = Some(e);
                 }
             }
             Ok(())
@@ -710,12 +827,12 @@ mod pdf {
 
     #[cfg(target_os = "linux")]
     pub fn print_to_pdf(app: &AppHandle, html_file: &Path, out: &Path) -> Result<(), String> {
-        use std::sync::{mpsc, Arc, Mutex};
+        use std::sync::{mpsc, Arc, Mutex, PoisonError};
         use std::time::Duration;
 
         type Reply = Arc<Mutex<Option<mpsc::Sender<Result<(), String>>>>>;
         fn deliver(tx: &Reply, r: Result<(), String>) {
-            if let Some(t) = tx.lock().unwrap().take() {
+            if let Some(t) = tx.lock().unwrap_or_else(PoisonError::into_inner).take() {
                 let _ = t.send(r);
             }
         }
@@ -820,5 +937,26 @@ mod pdf {
     #[cfg(not(target_os = "linux"))]
     pub fn print_to_pdf(_app: &AppHandle, _html_file: &Path, _out: &Path) -> Result<(), String> {
         Err("PDF export isn't available on this system yet".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Un pánico dentro de un comando (con el lock tomado) vuelve como error, y los comandos
+    /// siguientes siguen andando: antes, el Mutex envenenado dejaba muerta a toda la app.
+    #[test]
+    fn a_panicking_command_returns_an_error_and_the_app_stays_usable() {
+        let state = AppState::default();
+        let r: Result<(), String> = guard(|| {
+            let _inner = state.lock();
+            panic!("bug simulado");
+        });
+        assert!(r.unwrap_err().contains("WarNotes hit a bug"));
+        assert!(state.0.is_poisoned());
+        state.lock().error = Some("sigue andando".into());
+        assert_eq!(state.lock().error.as_deref(), Some("sigue andando"));
+        assert_eq!(guard(|| Ok(state.lock().notes.len())), Ok(0));
     }
 }

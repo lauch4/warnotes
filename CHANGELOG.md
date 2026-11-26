@@ -42,5 +42,12 @@ First version: everything below is new.
 - Narrow windows: panes shrink, then hide.
 - A five-step getting-started tour on first launch (Help → Getting Started shows it again).
 
+### Reliability
+
+- A bug in one action shows an error instead of freezing or closing the app; the details go
+  to `crash.log`.
+- Opening WarNotes again brings the open window to the front instead of starting a second copy.
+- The window appears already drawn (no white flash), and closing never hangs: it saves first.
+
 [Unreleased]: https://github.com/lauch4/warnotes/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/lauch4/warnotes/releases/tag/v1.0.0

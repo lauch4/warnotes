@@ -28,6 +28,7 @@ serde_yaml_ng = "0.10.0"
 walkdir = "2.5.0"
 chrono = { version = "0.4.45", features = ["serde"] }
 tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
 notify = "8"
 trash = "5.3.0"
 tantivy = "0.27.0"
@@ -59,3 +60,9 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# Un debug_assert de tantivy 0.27 (phrase_scorer.rs, seek_danger) salta con búsquedas que excluyen
+# una frase (-"así") aunque el resultado es correcto: en release no existe. Sin esto, Dev y los
+# tests fallaban donde la app real no falla (robustness_tests, semilla 23).
+[profile.dev.package.tantivy]
+debug-assertions = false

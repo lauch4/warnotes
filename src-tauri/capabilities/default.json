@@ -10,6 +10,7 @@
     "opener:default",
     "dialog:default",
     "core:webview:allow-set-webview-zoom",
+    "core:window:allow-show",
     "core:window:allow-close",
     "core:window:allow-destroy"
   ]

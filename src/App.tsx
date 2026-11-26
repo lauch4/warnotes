@@ -80,6 +80,8 @@ interface Layout {
 }
 const DEFAULT_LAYOUT: Layout = { sidebar: SIDEBAR_W.def, list: LIST_W.def, hideSidebar: false, hideList: false, focus: false };
 const FLASH_MS = 1400;
+/** Tope para guardar al cerrar la ventana (el backend cierra igual a los 8 s). */
+const CLOSE_SAVE_MS = 5000;
 
 type Flash = { kind: "tag" | "note"; id: string } | null;
 
@@ -145,19 +147,23 @@ export default function App() {
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   /** Guarda la nota que se está editando (lo registra NoteView): se llama antes de cerrar. */
   const flushRef = useRef<(() => Promise<void>) | null>(null);
+  /** Guardar antes de cerrar, sin colgar el cierre: si falla, el error ya se mostró; si a los
+   *  CLOSE_SAVE_MS no terminó, se cierra igual (y el backend cierra a los 8 s si esto no corre). */
+  const flushBeforeClose = useCallback(
+    () =>
+      Promise.race([
+        (flushRef.current?.() ?? Promise.resolve()).catch(() => {}),
+        new Promise<void>((resolve) => setTimeout(resolve, CLOSE_SAVE_MS)),
+      ]),
+    [],
+  );
   // Cerrar la ventana (X, Alt+F4, Quit): primero se guarda lo pendiente, después se cierra.
   useEffect(() => {
-    const un = getCurrentWindow().onCloseRequested(async () => {
-      try {
-        await flushRef.current?.();
-      } catch {
-        /* si no se pudo guardar, el error ya se mostró; cerrar igual */
-      }
-    });
+    const un = getCurrentWindow().onCloseRequested(flushBeforeClose);
     return () => {
       un.then((f) => f());
     };
-  }, []);
+  }, [flushBeforeClose]);
   /** Nota recién creada: el editor arranca con "Untitled" seleccionado. */
   const [newNoteId, setNewNoteId] = useState<string | null>(null);
   /** Búsqueda: por defecto dentro de la vista actual; "Search everywhere" la abre a todo. */
@@ -243,6 +249,13 @@ export default function App() {
       unlisten.then((f) => f());
     };
   }, []);
+
+  // La ventana arranca oculta (sin el destello blanco de WebKit) y aparece con la UI ya armada.
+  // Si no llegara a pasar (un error al arrancar), el backend la muestra igual a los 3 s.
+  const ready = startup !== null || error !== null;
+  useEffect(() => {
+    if (ready) getCurrentWindow().show().catch(() => {});
+  }, [ready]);
 
   useEffect(() => {
     if (!startup || tourSeen) return;
@@ -774,12 +787,9 @@ export default function App() {
   };
   /** Quit: guarda lo pendiente y cierra (el cierre pasa por onCloseRequested, que vuelve a guardar: no pasa nada). */
   const quit = useCallback(async () => {
-    try {
-      await flushRef.current?.();
-    } finally {
-      await getCurrentWindow().close();
-    }
-  }, []);
+    await flushBeforeClose();
+    await getCurrentWindow().close();
+  }, [flushBeforeClose]);
 
   const toggleTreeFolder = useCallback(
     (path: string) =>
