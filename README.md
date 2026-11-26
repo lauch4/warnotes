@@ -144,18 +144,32 @@ Gruvbox and Nord**. From there you can override each color role, with a live pre
 
 ## Status
 
-**Pre-1.0.** It runs daily on Linux (Fedora, GNOME). Next up:
+**1.0.** It runs daily on Linux (Fedora, GNOME). Next up:
 
 - [x] Bulk actions: select many notes, drag them to a folder, undo
-- [ ] Rename and merge folders
 - [x] Menu bar, preferences, keyboard shortcuts list
-- [ ] Quick open
-- [ ] Release packages
+- [x] Quick open
+- [x] Release packages (rpm, deb, AppImage)
+- [ ] Rename and merge folders
 - [ ] iPhone build
 
 ## Install
 
-There are no packages yet (pre-1.0). On Linux, build and install it for your user, no root needed:
+Download the file for your Linux from the [latest release](https://github.com/lauch4/warnotes/releases/latest):
+
+| Your system | File | Install |
+|---|---|---|
+| Fedora | `WarNotes-<version>-1.x86_64.rpm` | `sudo dnf install ./WarNotes-*.x86_64.rpm` |
+| Ubuntu 22.04+, Debian 12+ and derivatives (Linux Mint, Pop!_OS) | `WarNotes_<version>_amd64.deb` | `sudo apt install ./WarNotes_*_amd64.deb` |
+| Any other distro | `WarNotes_<version>_amd64.AppImage` | `chmod +x WarNotes_*.AppImage`, then run it |
+
+The rpm and the deb add WarNotes to your app menu and install what it needs (WebKitGTK). To check a
+download: `sha256sum -c SHA256SUMS --ignore-missing`. To uninstall: `sudo dnf remove war-notes` or
+`sudo apt remove war-notes`; your notes stay where they are.
+
+### From source, for your user
+
+No root needed:
 
 ```bash
 scripts/install.sh              # build the release and install it as a new version
