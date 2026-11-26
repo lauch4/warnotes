@@ -184,10 +184,15 @@ fn escape_html(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
+/// Lo que puede cargar el HTML exportado: sus propios estilos y las imágenes incrustadas. Nada
+/// de internet: ni al generar el PDF (WarNotes lo arma en una ventana oculta) ni en el navegador
+/// de quien lo abra. Los links se siguen pudiendo abrir.
+const EXPORT_CSP: &str = "default-src 'none'; img-src data:; style-src 'unsafe-inline'";
+
 /// HTML de una sola página, claro e imprimible (también es la base del PDF).
 pub fn standalone_html(title: &str, body_html: &str, attachments: &Path) -> String {
     format!(
-        "<!doctype html>\n<html lang=\"es\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{}</title>\n<style>{EXPORT_CSS}</style>\n</head>\n<body>\n<article class=\"markdown\">\n{}\n</article>\n</body>\n</html>\n",
+        "<!doctype html>\n<html lang=\"es\">\n<head>\n<meta charset=\"utf-8\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"{EXPORT_CSP}\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{}</title>\n<style>{EXPORT_CSS}</style>\n</head>\n<body>\n<article class=\"markdown\">\n{}\n</article>\n</body>\n</html>\n",
         escape_html(title),
         embed_images(body_html, attachments)
     )
@@ -660,6 +665,7 @@ mod tests {
         assert!(html.contains("<title>A &lt;b&gt; &amp; B</title>"));
         assert!(html.contains("src=\"data:image/png;base64,"));
         assert!(!html.contains("@attachment/"));
+        assert!(html.contains("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:;"));
         // Un adjunto que no existe queda como estaba (no rompe).
         let html = standalone_html("t", "<img src=\"@attachment/no-existe.png\">", &fixtures().join("attachments"));
         assert!(html.contains("@attachment/no-existe.png"));

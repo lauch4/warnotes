@@ -6,6 +6,19 @@ All notable changes to WarNotes are listed here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- WarNotes never loads anything from the internet to show a note: images, videos and audio
+  linked from the web appear as a link that opens in your browser. A strict Content Security
+  Policy blocks any other connection from the window, and exported HTML and PDF files load
+  nothing from the web either.
+- The window can't be navigated to a web page (a link dropped onto it, for example).
+
+### Changed
+
+- Preferences → General explains what the update check sends: only a request for the latest
+  version number.
+
 ## [1.1.0] - 2026-11-26
 
 ### Added

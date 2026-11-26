@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { api, type AttachResult, type ExportFormat } from "../lib/api";
 import { attachmentSnippet, isImage, isVideo, setImageWidth } from "../lib/attachments";
-import { findAnchor, parseSpecialHref, renderMarkdown } from "../lib/markdown";
+import { findAnchor, parseSpecialHref, PREVIEW_IMAGES, renderMarkdown } from "../lib/markdown";
 import { hydrateMedia } from "../lib/media";
 import { normTag, type TagNode } from "../lib/tags";
 import type { NoteMeta, VaultInfo } from "../lib/types";
@@ -446,7 +446,7 @@ export function NoteView(props: Props) {
   };
 
   const imgIndex = (img: HTMLImageElement) =>
-    [...(previewWrapRef.current?.querySelectorAll(".preview img") ?? [])].indexOf(img);
+    [...(previewWrapRef.current?.querySelectorAll(PREVIEW_IMAGES) ?? [])].indexOf(img);
 
   /** Botón "Resize" sobre la imagen que tiene el mouse (un clic en la imagen no hace nada). */
   const onPreviewOver = (e: MouseEvent<HTMLDivElement>) => {
@@ -473,8 +473,8 @@ export function NoteView(props: Props) {
   useLayoutEffect(() => {
     hydrateMedia(previewWrapRef.current);
     setHoverImg((h) => (h && h.isConnected ? h : null));
-    const imgs = previewWrapRef.current?.querySelectorAll<HTMLImageElement>(".preview img");
-    setSelImgEl(selImg === null ? null : (imgs?.[selImg] ?? null));
+    const el = selImg === null ? null : previewWrapRef.current?.querySelectorAll(PREVIEW_IMAGES)[selImg];
+    setSelImgEl(el instanceof HTMLImageElement ? el : null);
   }, [selImg, html]);
 
   const onPreviewClick = (e: MouseEvent<HTMLDivElement>) => {

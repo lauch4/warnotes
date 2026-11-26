@@ -735,6 +735,24 @@ fn remove_workspace(app: AppHandle, path: PathBuf) -> Result<WorkspaceState, Str
     })
 }
 
+/// Adónde puede navegar una ventana. La principal solo muestra la app: WarNotes no abre páginas
+/// web adentro (los links van al navegador). Cubre lo que el CSP no: un link arrastrado a la
+/// ventana, un formulario, un bug. Las ventanas ocultas del PDF cargan su HTML temporal.
+fn navigation_allowed(label: &str, url: &tauri::Url) -> bool {
+    match url.scheme() {
+        "tauri" => true,
+        "about" => url.as_str() == "about:blank",
+        "file" => label.starts_with(PDF_WINDOW),
+        // Windows sirve la app desde http://tauri.localhost; dev, desde el servidor de Vite.
+        "http" | "https" => {
+            url.host_str() == Some("tauri.localhost") || (cfg!(debug_assertions) && url.host_str() == Some("localhost"))
+        }
+        _ => false,
+    }
+}
+
+const PDF_WINDOW: &str = "pdf-export-";
+
 /// Más que el tope de la UI para guardar al cerrar (5 s, App.tsx).
 const CLOSE_WATCHDOG: Duration = Duration::from_secs(8);
 const SHOW_FALLBACK: Duration = Duration::from_secs(3);
@@ -764,6 +782,17 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry>::new("navigation-guard")
+                .on_navigation(|webview, url| {
+                    let ok = navigation_allowed(webview.label(), url);
+                    if !ok {
+                        eprintln!("[security] navigation blocked: {url}");
+                    }
+                    ok
+                })
+                .build(),
+        )
         .manage(AppState::default())
         .on_window_event(|window, event| {
             // Red de seguridad del cierre: la UI guarda lo pendiente y cierra (onCloseRequested).
@@ -920,7 +949,8 @@ mod pdf {
         let (tx, rx) = mpsc::channel();
         let tx: Reply = Arc::new(Mutex::new(Some(tx)));
         let label = format!(
-            "pdf-export-{}",
+            "{}{}",
+            super::PDF_WINDOW,
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or_default()
         );
         let tx_load = tx.clone();
@@ -959,6 +989,19 @@ mod pdf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_window_never_navigates_to_the_web() {
+        let url = |s: &str| tauri::Url::parse(s).unwrap();
+        assert!(navigation_allowed("main", &url("tauri://localhost/")));
+        assert!(navigation_allowed("main", &url("about:blank")));
+        assert!(!navigation_allowed("main", &url("https://example.com/")));
+        assert!(!navigation_allowed("main", &url("http://example.com/tauri.localhost")));
+        assert!(!navigation_allowed("main", &url("file:///etc/passwd")));
+        assert!(!navigation_allowed("main", &url("javascript:alert(1)")));
+        assert!(navigation_allowed("pdf-export-123", &url("file:///tmp/x.html")));
+        assert!(!navigation_allowed("pdf-export-123", &url("https://example.com/")));
+    }
 
     /// Un pánico dentro de un comando (con el lock tomado) vuelve como error, y los comandos
     /// siguientes siguen andando: antes, el Mutex envenenado dejaba muerta a toda la app.

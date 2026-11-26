@@ -127,6 +127,40 @@ export function findAnchor(root: ParentNode, hash: string): HTMLElement | null {
   );
 }
 
+/** Las imágenes de la vista previa en el orden del texto, incluidas las web que no se cargan. */
+export const PREVIEW_IMAGES = ".preview img, .preview a.remote-media[data-img]";
+
+/** http(s)://, ftp:// o //host: contenido de internet. */
+const REMOTE = /^(?:(?:https?|ftp):)?\/\//i;
+const REMOTE_KIND: Record<string, string> = { img: "Web image", video: "Web video", audio: "Web audio" };
+
+/**
+ * WarNotes no se conecta a internet para mostrar una nota: una imagen, video o audio de la web
+ * queda como un link que se abre en el navegador (al hacer clic). El CSP de tauri.conf.json lo
+ * bloquearía igual; esto es para que se vea qué había ahí.
+ */
+function unloadRemoteMedia(root: DocumentFragment) {
+  for (const el of root.querySelectorAll("img, video, audio")) {
+    const sources = [el.getAttribute("src"), ...[...el.querySelectorAll("source")].map((s) => s.getAttribute("src"))];
+    const url = sources.find((s) => s && REMOTE.test(s.trim()))?.trim();
+    if (!url) {
+      // Sin src remoto, pero un srcset o un poster también se bajarían.
+      if ((el.getAttribute("srcset") ?? "").includes("//")) el.removeAttribute("srcset");
+      if (REMOTE.test(el.getAttribute("poster") ?? "")) el.removeAttribute("poster");
+      continue;
+    }
+    const a = document.createElement("a");
+    a.className = "remote-media";
+    // Sigue contando como imagen: "Resize" ubica la imagen N del texto por su posición.
+    if (el.tagName === "IMG") a.setAttribute("data-img", "");
+    a.setAttribute("href", url.startsWith("//") ? `https:${url}` : url);
+    a.title = "Not loaded: WarNotes doesn't connect to the internet to show a note. Click to open it in your browser.";
+    const label = (el.getAttribute("alt") ?? el.getAttribute("title") ?? "").trim();
+    a.textContent = `${REMOTE_KIND[el.tagName.toLowerCase()]}: ${label || url}`;
+    el.replaceWith(a);
+  }
+}
+
 /**
  * forExport: para HTML/PDF. Las imágenes quedan como @attachment/ (el backend las
  * incrusta) y los links internos (@note/, @tag/) pasan a texto, porque afuera no existen.
@@ -149,6 +183,7 @@ export function renderMarkdown(src: string, attachmentsDir: string, opts: { forE
   // Anchors de los títulos, para los índices "[x](#título)". En la app van como data-anchor
   // (un id podría chocar con los de la interfaz); en HTML/PDF como id, que es lo estándar.
   anchorHeadings(tpl.content, opts.forExport ? "id" : "data-anchor");
+  unloadRemoteMedia(tpl.content);
   if (opts.forExport) {
     for (const a of tpl.content.querySelectorAll("a")) {
       const special = parseSpecialHref(a.getAttribute("href") ?? "");

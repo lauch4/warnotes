@@ -83,7 +83,10 @@ function General({ prefs, onPrefs, updates }: Pick<Props, "prefs" | "onPrefs" | 
             <input type="checkbox" checked={prefs.checkUpdates} onChange={(e) => onPrefs({ ...prefs, checkUpdates: e.target.checked })} />
             <span>
               <strong>Check for updates when WarNotes opens</strong>
-              <small>It asks GitHub for the latest version. Nothing is installed until you choose Update.</small>
+              <small>
+                It only asks GitHub for the latest version number; your notes never leave this computer. Nothing is
+                installed until you choose Update.
+              </small>
             </span>
           </label>
           <p className="muted pref-note">Help → Check for Updates looks right away.</p>

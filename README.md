@@ -15,7 +15,7 @@
 
 ## Contents
 
-- [Built to work. Period.](#built-to-work-period)
+- [Built to work. Period.](#built-to-work-period) · [Built to be yours](#built-to-be-yours)
 - [What it does](#what-it-does): [Search](#search-that-finds-what-you-meant) ·
   [Folders](#folders-not-tag-soup) · [Images](#images-the-way-a-word-processor-does-it) ·
   [Export](#export-the-way-your-team-works) · [Your files](#your-files-handled-with-care)
@@ -41,6 +41,25 @@ Use it for:
 - **Your own notes**: tech, study, homelab or anything else, in a separate workspace with its own folder.
 
 Everything is stored as plain Markdown files in a folder you choose, so your notes outlive any app, including this one.
+
+## Built to be yours
+
+Runbooks hold hostnames, internal procedures and, sometimes, credentials. Nobody but you should be reading them.
+
+- **Offline by design.** WarNotes works with no internet connection at all. No account, no cloud, no telemetry,
+  no analytics. If it crashes, the report goes to a log file on your disk, not to a server.
+- **Your notes never leave your computer.** They're plain files in the folder you pick. Where that folder lives is
+  your call: local only, or inside Dropbox, Syncthing or a git repo if you want them on other machines.
+- **Nothing loads from the web.** An image or video linked from the internet shows up as a link you open in your
+  browser, not as something WarNotes downloads. The window itself is locked down (a strict Content Security Policy)
+  so it can't connect anywhere, not even by mistake, and exported HTML and PDF files don't either.
+
+> **The one exception: updates.** Installed from a release package, WarNotes asks GitHub whether there's a newer
+> version when it opens (and every 12 hours if it stays open). It's a plain download of a small file (`latest.json`)
+> that carries nothing about you or your notes. Updates are bug fixes, stability work and new features; each one is
+> signed, nothing is installed until you click **Update and restart**, and you can turn the check off in
+> **Preferences → General**. With it off, WarNotes opens no network connections at all: we checked by tracing every
+> connection the app and its web view make.
 
 ## What it does
 

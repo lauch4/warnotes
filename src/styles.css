@@ -1363,6 +1363,23 @@ body.resizing * {
   text-decoration: underline;
 }
 
+/* Imagen/video de la web que no se carga (markdown.ts, unloadRemoteMedia). */
+.markdown a.remote-media {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 2px 8px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  color: var(--text-muted);
+}
+
+.markdown a.remote-media:hover {
+  color: var(--link);
+}
+
 .markdown code {
   font-family: var(--font-mono);
   font-size: 0.88em;
