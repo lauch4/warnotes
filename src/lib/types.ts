@@ -83,8 +83,12 @@ export interface SearchHit {
   snippetHtml: string;
 }
 
-/** Temas: dark/light (sobrios, como Notable), aero (Windows 7/Vista), og (XP Zune: negro y naranja). */
-export type Theme = "warnotes" | "war" | "dark" | "light" | "aero" | "aero-dark" | "og";
+/**
+ * Temas: dark/light (sobrios, como Notable), sepia (papel de e-reader), aero (Windows 7/Vista),
+ * cia/kgb (los de inteligencia, su marca), og = "Zune" (XP Zune: negro y naranja; el id quedó
+ * "og" para no perder el tema guardado de quien lo usaba).
+ */
+export type Theme = "warnotes" | "war" | "cia" | "kgb" | "dark" | "light" | "sepia" | "aero" | "aero-dark" | "og";
 
 /** Lo que se elige en el menú: un tema fijo o el perfil Custom (base + paleta). */
 export type ThemeChoice = Theme | "custom";
@@ -112,6 +116,18 @@ export const THEMES: { id: Theme; label: string; hint: string; preview: ThemePre
     preview: { sidebar: "#c4b388", toolbar: "#cbbb91", main: "#e2d6b5", text: "#2c3122", accent: "#4b5320" },
   },
   {
+    id: "cia",
+    label: "CIA",
+    hint: "Navy, parchment and gold, like a classified dossier",
+    preview: { sidebar: "#08111e", toolbar: "#0a1524", main: "#0d1a2c", text: "#e3d9bd", accent: "#d4af37" },
+  },
+  {
+    id: "kgb",
+    label: "KGB",
+    hint: "Black and dark candy red, like a cold war file",
+    preview: { sidebar: "#0d0909", toolbar: "#110b0b", main: "#150e0e", text: "#d8ccc8", accent: "#d42a32" },
+  },
+  {
     id: "dark",
     label: "Dark",
     hint: "Neutral dark for long reading",
@@ -122,6 +138,12 @@ export const THEMES: { id: Theme; label: string; hint: string; preview: ThemePre
     label: "Light",
     hint: "Neutral light",
     preview: { sidebar: "#ebebeb", toolbar: "#f2f2f2", main: "#ffffff", text: "#222222", accent: "#dd7712" },
+  },
+  {
+    id: "sepia",
+    label: "Sepia",
+    hint: "Warm paper and brown ink, like an e-reader",
+    preview: { sidebar: "#eadcbc", toolbar: "#efe2c5", main: "#fbf0d9", text: "#5f4b32", accent: "#8b5a2b" },
   },
   {
     id: "aero",
@@ -149,8 +171,8 @@ export const THEMES: { id: Theme; label: string; hint: string; preview: ThemePre
   },
   {
     id: "og",
-    label: "OG",
-    hint: "Orange on black, old school",
+    label: "Zune",
+    hint: "Glossy black and orange, like the Zune desktop theme",
     preview: {
       sidebar: "linear-gradient(180deg, #1c1c1c 0%, #0d0d0d 100%)",
       toolbar: "linear-gradient(180deg, #4d4d4d 0%, #2c2c2c 48%, #121212 50%, #1e1e1e 100%)",

@@ -6,6 +6,15 @@ All notable changes to WarNotes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Three new themes: **CIA** (navy, parchment and gold), **KGB** (black and dark candy red) and
+  **Sepia** (warm paper and brown ink, like an e-reader).
+
+### Changed
+
+- The **OG** theme is now called **Zune**. If you were using it, it stays selected.
+
 ## [1.1.1] - 2026-11-26
 
 ### Security

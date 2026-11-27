@@ -118,41 +118,41 @@
   --syn-code: #d9a21b;
 }
 
-/* Detalles de consola: tema Default (warnotes) y War. */
-:root:is([data-theme="warnotes"], [data-theme="war"]) .row.selected,
-:root:is([data-theme="warnotes"], [data-theme="war"]) .note-list li.selected,
-:root:is([data-theme="warnotes"], [data-theme="war"]) .result-row.selected,
-:root:is([data-theme="warnotes"], [data-theme="war"]) .footer-trash.selected {
+/* Detalles de consola: Default (warnotes), War, CIA y KGB. */
+:root:is([data-theme="warnotes"], [data-theme="war"], [data-theme="cia"], [data-theme="kgb"]) .row.selected,
+:root:is([data-theme="warnotes"], [data-theme="war"], [data-theme="cia"], [data-theme="kgb"]) .note-list li.selected,
+:root:is([data-theme="warnotes"], [data-theme="war"], [data-theme="cia"], [data-theme="kgb"]) .result-row.selected,
+:root:is([data-theme="warnotes"], [data-theme="war"], [data-theme="cia"], [data-theme="kgb"]) .footer-trash.selected {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
-:root:is([data-theme="warnotes"], [data-theme="war"]) .btn-label,
-:root:is([data-theme="warnotes"], [data-theme="war"]) .save-state,
-:root:is([data-theme="warnotes"], [data-theme="war"]) .ws-name,
-:root:is([data-theme="warnotes"], [data-theme="war"]) .menu-header,
-:root:is([data-theme="warnotes"], [data-theme="war"]) .results-head,
-:root:is([data-theme="warnotes"], [data-theme="war"]) .menubar-trigger,
-:root:is([data-theme="warnotes"], [data-theme="war"]) .folder-label {
+:root:is([data-theme="warnotes"], [data-theme="war"], [data-theme="cia"], [data-theme="kgb"]) .btn-label,
+:root:is([data-theme="warnotes"], [data-theme="war"], [data-theme="cia"], [data-theme="kgb"]) .save-state,
+:root:is([data-theme="warnotes"], [data-theme="war"], [data-theme="cia"], [data-theme="kgb"]) .ws-name,
+:root:is([data-theme="warnotes"], [data-theme="war"], [data-theme="cia"], [data-theme="kgb"]) .menu-header,
+:root:is([data-theme="warnotes"], [data-theme="war"], [data-theme="cia"], [data-theme="kgb"]) .results-head,
+:root:is([data-theme="warnotes"], [data-theme="war"], [data-theme="cia"], [data-theme="kgb"]) .menubar-trigger,
+:root:is([data-theme="warnotes"], [data-theme="war"], [data-theme="cia"], [data-theme="kgb"]) .folder-label {
   font-family: var(--font-mono);
   font-size: 11px;
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 
-:root:is([data-theme="warnotes"], [data-theme="war"]) .markdown pre {
+:root:is([data-theme="warnotes"], [data-theme="war"], [data-theme="cia"], [data-theme="kgb"]) .markdown pre {
   border-left: 3px solid var(--accent);
 }
 
-:root:is([data-theme="warnotes"], [data-theme="war"]) .markdown h1 {
+:root:is([data-theme="warnotes"], [data-theme="war"], [data-theme="cia"], [data-theme="kgb"]) .markdown h1 {
   letter-spacing: -0.01em;
 }
 
-:root:is([data-theme="warnotes"], [data-theme="war"]) .tb.active {
+:root:is([data-theme="warnotes"], [data-theme="war"], [data-theme="cia"], [data-theme="kgb"]) .tb.active {
   color: var(--accent);
   box-shadow: inset 0 -2px 0 var(--accent);
 }
 
-:root:is([data-theme="warnotes"], [data-theme="war"]) .search-box input::placeholder {
+:root:is([data-theme="warnotes"], [data-theme="war"], [data-theme="cia"], [data-theme="kgb"]) .search-box input::placeholder {
   font-family: var(--font-mono);
   font-size: 11.5px;
   letter-spacing: 0.04em;
@@ -243,6 +243,119 @@
   box-shadow: inset 3px 0 0 #c9a45a;
 }
 
+/* ---------- CIA: azul marino, pergamino y dorado del sello. Rojo solo para pines y alertas ---------- */
+:root[data-theme="cia"] {
+  color-scheme: dark;
+  --font-ui: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+  --font-size: 13px;
+  --radius: 2px;
+
+  --sidebar-bg: #08111e;
+  --list-bg: #0a1524;
+  --main-bg: #0d1a2c;
+  --surface: #102035;
+  --input-bg: #060d17;
+  --hover-bg: #13253d;
+  --selected-bg: #173052;
+  --selected-fg: #f4ead0;
+  --selected-border: transparent;
+  --border: #1a2d47;
+  --separator: rgba(233, 220, 184, 0.05);
+  --text: #e3d9bd;
+  --text-muted: #8e96a3;
+  --heading: #f4ead0;
+
+  --accent: #d4af37;
+  --accent-soft: rgba(212, 175, 55, 0.22);
+  --link: #8fb4e0;
+  --folder: #b9a067;
+  --pin: #c8413b;
+  --fav: #d4af37;
+  --warn: #d0503f;
+  --ok: #7fae7a;
+
+  --toolbar-bg: #0a1524;
+  --toolbar-border: #1a2d47;
+  --btn-bg: #102035;
+  --btn-hover-bg: #152a45;
+  --btn-pressed-bg: #1b3456;
+  --btn-toggled-bg: #142842;
+  --btn-border: #22395a;
+  --btn-shadow: none;
+  --btn-fg: #e3d9bd;
+
+  --menu-bg: #0e1c30;
+  --menu-shadow: 0 8px 22px rgba(0, 0, 0, 0.6);
+  --code-bg: #060d17;
+  --mark-bg: rgba(212, 175, 55, 0.3);
+  --scroll-thumb: #22395a;
+
+  --syn-keyword: #d4af37;
+  --syn-string: #b5cf9a;
+  --syn-number: #e08a6a;
+  --syn-func: #8fb4e0;
+  --syn-type: #a8c7e8;
+  --syn-code: #e6c35c;
+}
+
+/* ---------- KGB: negro y rojo caramelo oscuro, latón para los links ---------- */
+:root[data-theme="kgb"] {
+  color-scheme: dark;
+  --font-ui: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+  --font-size: 13px;
+  --radius: 2px;
+
+  --sidebar-bg: #0d0909;
+  --list-bg: #110b0b;
+  --main-bg: #150e0e;
+  --surface: #1a1111;
+  --input-bg: #080505;
+  --hover-bg: #211414;
+  --selected-bg: #4a0d13;
+  --selected-fg: #f6e8e4;
+  --selected-border: transparent;
+  --border: #2a1a1a;
+  --separator: rgba(255, 230, 225, 0.045);
+  --text: #d8ccc8;
+  --text-muted: #8a7a76;
+  --heading: #f1e4df;
+
+  /* El rojo oscuro va en los fondos (selección, barra de estado); el del texto es más claro, para que se lea. */
+  --accent: #d42a32;
+  --accent-soft: rgba(212, 42, 50, 0.25);
+  --link: #d9a66b;
+  --folder: #b9876f;
+  --pin: #d42a32;
+  --fav: #d9a66b;
+  --warn: #e8604c;
+  --ok: #8fae6e;
+
+  --toolbar-bg: #110b0b;
+  --toolbar-border: #2a1a1a;
+  --btn-bg: #1a1111;
+  --btn-hover-bg: #241616;
+  --btn-pressed-bg: #5a0f16;
+  --btn-toggled-bg: #221414;
+  --btn-border: #33201f;
+  --btn-shadow: none;
+  --btn-fg: #d8ccc8;
+
+  --menu-bg: #171010;
+  --menu-shadow: 0 8px 22px rgba(0, 0, 0, 0.7);
+  --code-bg: #0a0606;
+  --mark-bg: rgba(212, 42, 50, 0.35);
+  --scroll-thumb: #3a2321;
+
+  --syn-keyword: #e0464f;
+  --syn-string: #d9c39a;
+  --syn-number: #e8895c;
+  --syn-func: #d9a66b;
+  --syn-type: #c9a3a0;
+  --syn-code: #e0464f;
+}
+
 /* ---------- Light ---------- */
 :root[data-theme="light"] {
   color-scheme: light;
@@ -289,6 +402,62 @@
   --syn-func: #4078f2;
   --syn-type: #b07400;
   --syn-code: #b0570f;
+}
+
+/* ---------- Sepia: papel cálido y tinta marrón, como un e-reader. Todo en sepia, código incluido ---------- */
+:root[data-theme="sepia"] {
+  color-scheme: light;
+  --font-ui: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+  --font-size: 13px;
+  --radius: 3px;
+
+  --sidebar-bg: #eadcbc;
+  --list-bg: #f1e5c9;
+  --main-bg: #fbf0d9;
+  --surface: #f3e7cc;
+  --input-bg: #fdf6e6;
+  --hover-bg: rgba(95, 75, 50, 0.08);
+  --selected-bg: #e0cda5;
+  --selected-fg: #3b2c1a;
+  --selected-border: transparent;
+  --border: #d9c7a0;
+  --separator: rgba(95, 75, 50, 0.1);
+  --text: #5f4b32;
+  --text-muted: #8f7a5c;
+  --heading: #45341f;
+
+  --accent: #8b5a2b;
+  --accent-soft: rgba(139, 90, 43, 0.2);
+  --link: #8a4b2a;
+  --folder: #93703f;
+  --pin: #a0482c;
+  --fav: #a8742a;
+  --warn: #a0402a;
+  --ok: #6f7a3a;
+
+  --toolbar-bg: #efe2c5;
+  --toolbar-border: #d9c7a0;
+  --btn-bg: #f6ebd2;
+  --btn-hover-bg: #fbf3e1;
+  --btn-pressed-bg: #e3d2ac;
+  --btn-toggled-bg: #eadbb8;
+  --btn-border: #cdb88e;
+  --btn-shadow: none;
+  --btn-fg: #5f4b32;
+
+  --menu-bg: #fbf3e0;
+  --menu-shadow: 0 8px 22px rgba(70, 50, 20, 0.25);
+  --code-bg: #f1e4c6;
+  --mark-bg: rgba(168, 116, 42, 0.3);
+  --scroll-thumb: #cdb88e;
+
+  --syn-keyword: #8b4513;
+  --syn-string: #7a6a2e;
+  --syn-number: #a0522d;
+  --syn-func: #6b4423;
+  --syn-type: #8f6b2e;
+  --syn-code: #8b4513;
 }
 
 /* ---------- Aero: Windows 7 / Vista (vidrio celeste, Segoe UI) ---------- */
@@ -405,7 +574,7 @@
   color: #ffffff;
 }
 
-/* ---------- OG: Windows XP Zune (negro brillante + naranja, Tahoma) ---------- */
+/* ---------- OG ("Zune" en el menú): Windows XP Zune (negro brillante + naranja, Tahoma) ---------- */
 :root[data-theme="og"] {
   color-scheme: dark;
   --font-ui: Tahoma, Verdana, "DejaVu Sans", sans-serif;
@@ -2096,6 +2265,27 @@ body.resizing-image * {
 
 :root[data-theme="war"] .statusbar .sb-item {
   border-right-color: #424c30;
+}
+
+/* CIA: barra de estado como el pie de un expediente, en dorado. KGB: rojo caramelo oscuro. */
+:root[data-theme="cia"] .statusbar {
+  background: #060d17;
+  border-top-color: #1a2d47;
+  color: #c9a54a;
+}
+
+:root[data-theme="cia"] .statusbar .sb-item {
+  border-right-color: #1f3350;
+}
+
+:root[data-theme="kgb"] .statusbar {
+  background: #4a0a10;
+  border-top-color: #2a0508;
+  color: #ecd6d1;
+}
+
+:root[data-theme="kgb"] .statusbar .sb-item {
+  border-right-color: #6a1a20;
 }
 
 /* ---------- Tamaño de texto (botón Aa) ---------- */

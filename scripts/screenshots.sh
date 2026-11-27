@@ -100,7 +100,7 @@ shot folders
 W keys Escape
 
 log "temas"
-for t in war dark light aero aero-dark og custom; do
+for t in war cia kgb dark light sepia aero aero-dark og custom; do
   if [[ "$t" == custom ]]; then
     J "localStorage.setItem('warnotes:customTheme', JSON.stringify({base:'dark', palette:'dracula', overrides:{}})); return 1" >/dev/null
   fi
@@ -117,9 +117,10 @@ done
 cp "$SHOTS/hero.png" "$SHOTS/theme-warnotes.png"
 FONT="$(fc-match -f '%{file}' 'monospace:bold')"
 tiles=()
-for t in warnotes war dark light aero aero-dark og custom; do
+for t in warnotes war cia kgb dark light sepia aero aero-dark og custom; do
   case "$t" in
     warnotes) label="DEFAULT" ;;
+    og) label="ZUNE" ;;
     custom) label="CUSTOM  (DARK + DRACULA)" ;;
     *) label="${t^^}" ;;
   esac
@@ -127,7 +128,7 @@ for t in warnotes war dark light aero aero-dark og custom; do
     -font "$FONT" -pointsize 22 -fill '#d29922' -annotate +0+10 "$label" "$WORK/tile-$t.png"
   tiles+=( "$WORK/tile-$t.png" )
 done
-magick montage "${tiles[@]}" -tile 4x2 -geometry +10+10 -background '#0d1014' -strip "$OUT/themes.png"
+magick montage "${tiles[@]}" -tile 4x3 -geometry +10+10 -background '#0d1014' -strip "$OUT/themes.png"
 }
 
 if (( ! GIF_ONLY )); then static_shots; fi

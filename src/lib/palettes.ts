@@ -105,7 +105,7 @@ export interface CustomTheme {
 
 export const DEFAULT_CUSTOM: CustomTheme = { base: "warnotes", palette: "", overrides: {} };
 
-export const DARK_BASES: Theme[] = ["warnotes", "dark", "aero-dark", "og"];
+export const DARK_BASES: Theme[] = ["warnotes", "cia", "kgb", "dark", "aero-dark", "og"];
 
 /** Todas las variables que el perfil Custom puede pisar (para limpiarlas al volver a un tema fijo). */
 export const PALETTE_VARS = [

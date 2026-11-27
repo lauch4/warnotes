@@ -145,9 +145,12 @@ in its own face. Also bundled: **B612** and **B612 Mono**, commissioned by Airbu
 |---|---|
 | **Default** | Graphite and amber, uppercase monospaced labels, like an equipment panel |
 | **War** | Desert camo: sand and khaki pages, olive drab, code blocks in dark green. A nod to the name |
+| **CIA** | Navy, parchment and gold, like a classified dossier |
+| **KGB** | Black and dark candy red, like a cold war file |
 | **Dark** / **Light** | Neutral, for long reading sessions |
+| **Sepia** | Warm paper and brown ink, like an e-reader. Easy on the eyes for long reads |
 | **Aero** / **Aero Dark** | Glossy blue, straight out of the late-2000s desktop |
-| **OG** | Orange on black, old school |
+| **Zune** | Glossy black and orange, like the Zune desktop theme for Windows XP |
 | **Custom** | Pick a base, a terminal palette and fonts, and override any color |
 
 The custom profile starts from real terminal palettes: **xterm, Tango, Linux console, Solarized, Pastel, Dracula,
