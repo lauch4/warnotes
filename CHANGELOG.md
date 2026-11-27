@@ -6,6 +6,16 @@ All notable changes to WarNotes are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A linked web image (a badge like `[![build](…)](…)`) keeps its link.
+- A video with a local attachment and a web fallback plays the attachment instead of becoming a
+  link; a `<picture>` with a web source shows its local image.
+- Web images on `ftp://` no longer promise a click that does nothing, and an empty `alt` falls
+  back to the image title.
+- Videos and audio in exported HTML play again (they were blocked by the export's security
+  policy) and carry their real file type.
+
 ## [1.2.0] - 2026-11-27
 
 ### Added

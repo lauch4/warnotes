@@ -128,11 +128,12 @@ export function findAnchor(root: ParentNode, hash: string): HTMLElement | null {
 }
 
 /** Las imágenes de la vista previa en el orden del texto, incluidas las web que no se cargan. */
-export const PREVIEW_IMAGES = ".preview img, .preview a.remote-media[data-img]";
+export const PREVIEW_IMAGES = ".preview img, .preview .remote-media[data-img]";
 
 /** http(s)://, ftp:// o //host: contenido de internet. */
 const REMOTE = /^(?:(?:https?|ftp):)?\/\//i;
 const REMOTE_KIND: Record<string, string> = { img: "Web image", video: "Web video", audio: "Web audio" };
+const NOT_LOADED = "Not loaded: WarNotes doesn't connect to the internet to show a note.";
 
 /**
  * WarNotes no se conecta a internet para mostrar una nota: una imagen, video o audio de la web
@@ -140,24 +141,40 @@ const REMOTE_KIND: Record<string, string> = { img: "Web image", video: "Web vide
  * bloquearía igual; esto es para que se vea qué había ahí.
  */
 function unloadRemoteMedia(root: DocumentFragment) {
+  // Un <source srcset> web (adentro de <picture>) le ganaría a la imagen local de respaldo.
+  for (const s of root.querySelectorAll("source[srcset]")) {
+    if (s.getAttribute("srcset")!.includes("//")) s.remove();
+  }
   for (const el of root.querySelectorAll("img, video, audio")) {
-    const sources = [el.getAttribute("src"), ...[...el.querySelectorAll("source")].map((s) => s.getAttribute("src"))];
-    const url = sources.find((s) => s && REMOTE.test(s.trim()))?.trim();
-    if (!url) {
-      // Sin src remoto, pero un srcset o un poster también se bajarían.
-      if ((el.getAttribute("srcset") ?? "").includes("//")) el.removeAttribute("srcset");
-      if (REMOTE.test(el.getAttribute("poster") ?? "")) el.removeAttribute("poster");
+    // Un poster o un srcset web también se bajarían.
+    if ((el.getAttribute("srcset") ?? "").includes("//")) el.removeAttribute("srcset");
+    if (REMOTE.test(el.getAttribute("poster")?.trim() ?? "")) el.removeAttribute("poster");
+    const sources = [el, ...el.querySelectorAll("source")]
+      .map((node) => ({ node, src: node.getAttribute("src")?.trim() ?? "" }))
+      .filter((s) => s.src);
+    const remote = sources.filter((s) => REMOTE.test(s.src));
+    if (remote.length === 0) continue;
+    if (remote.length < sources.length) {
+      // Hay una fuente local (un adjunto): se queda esa y se sacan las de la web.
+      for (const s of remote) {
+        if (s.node === el) el.removeAttribute("src");
+        else s.node.remove();
+      }
       continue;
     }
-    const a = document.createElement("a");
-    a.className = "remote-media";
+    const url = remote[0].src;
+    const href = url.startsWith("//") ? `https:${url}` : url;
+    // Link solo si se puede abrir y no está ya adentro de otro link (un badge: el link de afuera manda).
+    const clickable = /^https?:/i.test(href) && !el.closest("a");
+    const label = clickable ? document.createElement("a") : document.createElement("span");
+    label.className = "remote-media";
     // Sigue contando como imagen: "Resize" ubica la imagen N del texto por su posición.
-    if (el.tagName === "IMG") a.setAttribute("data-img", "");
-    a.setAttribute("href", url.startsWith("//") ? `https:${url}` : url);
-    a.title = "Not loaded: WarNotes doesn't connect to the internet to show a note. Click to open it in your browser.";
-    const label = (el.getAttribute("alt") ?? el.getAttribute("title") ?? "").trim();
-    a.textContent = `${REMOTE_KIND[el.tagName.toLowerCase()]}: ${label || url}`;
-    el.replaceWith(a);
+    if (el.tagName === "IMG") label.setAttribute("data-img", "");
+    if (clickable) label.setAttribute("href", href);
+    label.title = clickable ? `${NOT_LOADED} Click to open it in your browser.` : `${NOT_LOADED} (${url})`;
+    const name = el.getAttribute("alt")?.trim() || el.getAttribute("title")?.trim() || url;
+    label.textContent = `${REMOTE_KIND[el.tagName.toLowerCase()]}: ${name}`;
+    el.replaceWith(label);
   }
 }
 

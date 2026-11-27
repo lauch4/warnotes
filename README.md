@@ -15,7 +15,7 @@
 
 ## Contents
 
-- [Built to work. Period.](#built-to-work-period) · [Built to be yours](#built-to-be-yours)
+- [Built to work. Period.](#built-to-work-period) · [Your notes stay yours](#your-notes-stay-yours)
 - [What it does](#what-it-does): [Search](#search-that-finds-what-you-meant) ·
   [Folders](#folders-not-tag-soup) · [Images](#images-the-way-a-word-processor-does-it) ·
   [Export](#export-the-way-your-team-works) · [Your files](#your-files-handled-with-care)
@@ -42,7 +42,7 @@ Use it for:
 
 Everything is stored as plain Markdown files in a folder you choose, so your notes outlive any app, including this one.
 
-## Built to be yours
+## Your notes stay yours
 
 Runbooks hold hostnames, internal procedures and, sometimes, credentials. Nobody but you should be reading them.
 

@@ -58,6 +58,15 @@ fn mime_of(path: &Path) -> &'static str {
         Some("gif") => "image/gif",
         Some("webp") => "image/webp",
         Some("svg") => "image/svg+xml",
+        // Video y audio también se incrustan (el HTML exportado es un solo archivo).
+        Some("mp4" | "m4v") => "video/mp4",
+        Some("webm") => "video/webm",
+        Some("ogv") => "video/ogg",
+        Some("mov") => "video/quicktime",
+        Some("mp3") => "audio/mpeg",
+        Some("ogg" | "oga") => "audio/ogg",
+        Some("wav") => "audio/wav",
+        Some("m4a") => "audio/mp4",
         _ => "application/octet-stream",
     }
 }
@@ -187,7 +196,7 @@ fn escape_html(s: &str) -> String {
 /// Lo que puede cargar el HTML exportado: sus propios estilos y las imágenes incrustadas. Nada
 /// de internet: ni al generar el PDF (WarNotes lo arma en una ventana oculta) ni en el navegador
 /// de quien lo abra. Los links se siguen pudiendo abrir.
-const EXPORT_CSP: &str = "default-src 'none'; img-src data:; style-src 'unsafe-inline'";
+const EXPORT_CSP: &str = "default-src 'none'; img-src data:; media-src data:; style-src 'unsafe-inline'";
 
 /// HTML de una sola página, claro e imprimible (también es la base del PDF).
 pub fn standalone_html(title: &str, body_html: &str, attachments: &Path) -> String {
@@ -665,7 +674,7 @@ mod tests {
         assert!(html.contains("<title>A &lt;b&gt; &amp; B</title>"));
         assert!(html.contains("src=\"data:image/png;base64,"));
         assert!(!html.contains("@attachment/"));
-        assert!(html.contains("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:;"));
+        assert!(html.contains("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; media-src data:;"));
         // Un adjunto que no existe queda como estaba (no rompe).
         let html = standalone_html("t", "<img src=\"@attachment/no-existe.png\">", &fixtures().join("attachments"));
         assert!(html.contains("@attachment/no-existe.png"));

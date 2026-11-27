@@ -1533,7 +1533,7 @@ body.resizing * {
 }
 
 /* Imagen/video de la web que no se carga (markdown.ts, unloadRemoteMedia). */
-.markdown a.remote-media {
+.markdown .remote-media {
   display: inline-block;
   max-width: 100%;
   overflow-wrap: anywhere;
@@ -1545,7 +1545,8 @@ body.resizing * {
   color: var(--text-muted);
 }
 
-.markdown a.remote-media:hover {
+.markdown a.remote-media:hover,
+.markdown a:hover > .remote-media {
   color: var(--link);
 }
 
