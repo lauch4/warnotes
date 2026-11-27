@@ -6,6 +6,8 @@ All notable changes to WarNotes are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-27
+
 ### Added
 
 - Three new themes: **CIA** (navy, parchment and gold), **KGB** (black and dark candy red) and
@@ -88,7 +90,8 @@ First version: everything below is new.
 - Narrow windows: panes shrink, then hide.
 - A five-step getting-started tour on first launch (Help → Getting Started shows it again).
 
-[Unreleased]: https://github.com/lauch4/warnotes/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/lauch4/warnotes/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/lauch4/warnotes/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/lauch4/warnotes/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/lauch4/warnotes/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/lauch4/warnotes/compare/v1.0.0...v1.0.1
