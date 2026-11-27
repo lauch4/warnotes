@@ -6,6 +6,8 @@ All notable changes to WarNotes are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-11-26
+
 ### Security
 
 - WarNotes never loads anything from the internet to show a note: images, videos and audio
@@ -77,7 +79,8 @@ First version: everything below is new.
 - Narrow windows: panes shrink, then hide.
 - A five-step getting-started tour on first launch (Help → Getting Started shows it again).
 
-[Unreleased]: https://github.com/lauch4/warnotes/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/lauch4/warnotes/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/lauch4/warnotes/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/lauch4/warnotes/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/lauch4/warnotes/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/lauch4/warnotes/releases/tag/v1.0.0
