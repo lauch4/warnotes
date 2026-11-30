@@ -6,7 +6,7 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { languages } from "@codemirror/language-data";
 import { HighlightStyle, bracketMatching, indentOnInput, syntaxHighlighting } from "@codemirror/language";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
-import { tags as t } from "@lezer/highlight";
+import { Tag, styleTags, tags as t } from "@lezer/highlight";
 
 interface Props {
   /** Texto con el que arranca (el editor se monta una vez por nota). */
@@ -21,6 +21,17 @@ interface Props {
   onPasteFiles?: (files: File[]) => void;
 }
 
+/** Los # de los títulos y los ``` que abren y cierran un bloque (no los * ni los - de cada línea). */
+const structureMark = Tag.define();
+const structureMarks = {
+  props: [
+    styleTags({
+      "ATXHeading1/HeaderMark ATXHeading2/HeaderMark ATXHeading3/HeaderMark ATXHeading4/HeaderMark ATXHeading5/HeaderMark ATXHeading6/HeaderMark SetextHeading1/HeaderMark SetextHeading2/HeaderMark FencedCode/CodeMark":
+        structureMark,
+    }),
+  ],
+};
+
 const highlight = HighlightStyle.define([
   { tag: t.heading1, fontSize: "1.35em", fontWeight: "700" },
   { tag: t.heading2, fontSize: "1.18em", fontWeight: "700" },
@@ -31,6 +42,8 @@ const highlight = HighlightStyle.define([
   { tag: [t.link, t.url], color: "var(--link)" },
   { tag: t.monospace, color: "var(--syn-code)" },
   { tag: [t.processingInstruction, t.meta, t.contentSeparator], color: "var(--text-muted)" },
+  // Los # de los títulos y los ``` de los bloques: en rojo, para ubicarlos de un vistazo.
+  { tag: structureMark, color: "var(--md-mark)", fontWeight: "700" },
   { tag: t.quote, color: "var(--text-muted)", fontStyle: "italic" },
   { tag: t.keyword, color: "var(--syn-keyword)" },
   { tag: t.string, color: "var(--syn-string)" },
@@ -76,7 +89,7 @@ export function Editor({ initial, onChange, autoFocus, selectTitle, onReady, onP
           bracketMatching(),
           highlightSelectionMatches(),
           EditorView.lineWrapping,
-          markdown({ base: markdownLanguage, codeLanguages: languages }),
+          markdown({ base: markdownLanguage, codeLanguages: languages, extensions: [structureMarks] }),
           syntaxHighlighting(highlight),
           keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
           EditorView.updateListener.of((u) => {

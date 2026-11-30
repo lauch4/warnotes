@@ -15,7 +15,20 @@ pub fn yaml_scalar(s: &str) -> String {
         s.to_lowercase().as_str(),
         "" | "true" | "false" | "null" | "yes" | "no" | "on" | "off" | "~"
     );
-    let numeric = s.parse::<f64>().is_ok();
+    // Un salto de línea, tab, etc. solo entra escapado, entre comillas dobles.
+    if s.chars().any(|c| c.is_control() || matches!(c, '\u{feff}' | '\u{2028}' | '\u{2029}')) {
+        let esc: String = s
+            .chars()
+            .map(|c| match c {
+                '"' | '\\' => format!("\\{c}"),
+                c if c.is_control() || matches!(c, '\u{feff}' | '\u{2028}' | '\u{2029}') => format!("\\u{:04X}", c as u32),
+                c => c.to_string(),
+            })
+            .collect();
+        return format!("\"{esc}\"");
+    }
+    // 1.5, 0x80070005, .inf: cualquier cosa que YAML no lea como este mismo texto.
+    let numeric = s.parse::<f64>().is_ok() || !matches!(serde_yaml_ng::from_str(s), Ok(Value::String(v)) if v == s);
     if special || reserved || numeric || s != s.trim() || s.starts_with(['-', '?']) {
         format!("'{}'", s.replace('\'', "''"))
     } else {
@@ -376,6 +389,18 @@ mod tests {
         assert_eq!(infer_title("\n\n# Joins en **SQL**\n\ntexto").unwrap(), "Joins en SQL");
         assert_eq!(infer_title("- [Docs](https://x.y) de `bash`").unwrap(), "Docs de bash");
         assert_eq!(infer_title("   \n"), None);
+    }
+
+    #[test]
+    fn any_text_survives_as_a_yaml_string() {
+        for s in ["0x80070005", "0o17", "0b11", ".inf", "-.INF", ".nan", "1e5", "1_000", "12:30", "2024-01-02", "a\tb", "a\nb", "\u{7f}x", "\u{85}", "\u{feff}x", "= x", "<<", "!x", "it's", "C:\\x", "~", "", " x", "x:", "año"] {
+            let m = parse_mapping(&format!("title: {}\n", yaml_scalar(s))).unwrap_or_else(|e| panic!("{s:?}: {e}"));
+            assert_eq!(m.get("title").and_then(Value::as_str), Some(s), "{s:?} -> {}", yaml_scalar(s));
+        }
+        // Una nota con un título así se puede guardar.
+        let d = Defaults { title: "x", created: "2024-01-01T00:00:00.000Z" };
+        let t = apply("---\ntitle: x\n---\n\n# x\n", &[Field::Title("0x80070005".into())], Some("# 0x80070005\n"), "2024-01-01T00:00:00.000Z", &d).unwrap();
+        assert!(t.contains("title: '0x80070005'"), "{t}");
     }
 
     #[test]

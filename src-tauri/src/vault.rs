@@ -44,12 +44,21 @@ pub fn sanitize_filename(title: &str) -> String {
         .map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '-' } else { c })
         .collect();
     let s = s.trim().trim_start_matches('.').trim_end_matches(['.', ' ']);
-    let s: String = s.chars().take(120).collect();
+    // Hasta 120 caracteres y 200 bytes: el límite del disco es 255 bytes, con lugar para " (n).md".
+    let mut bytes = 0;
+    let s: String = s
+        .chars()
+        .take(120)
+        .take_while(|c| {
+            bytes += c.len_utf8();
+            bytes <= 200
+        })
+        .collect();
     if s.trim().is_empty() { "Untitled".into() } else { s.trim().to_string() }
 }
 
 /// "Nota.md", y si existe "Nota (2).md", "Nota (3).md"…
-fn unique_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
+pub fn unique_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
     let first = dir.join(format!("{stem}.{ext}"));
     if !first.exists() {
         return first;
@@ -87,7 +96,7 @@ fn attachment_name(name: &str) -> String {
 }
 
 /// Rechaza rutas absolutas o con `..`: un id/nombre siempre queda dentro de su carpeta.
-fn safe_relative(rel: &str) -> Result<&Path, String> {
+pub fn safe_relative(rel: &str) -> Result<&Path, String> {
     let p = Path::new(rel);
     if rel.is_empty() || p.components().any(|c| !matches!(c, Component::Normal(_))) {
         return Err(format!("invalid path: {rel}"));
@@ -172,7 +181,7 @@ impl Vault {
         Ok(path)
     }
 
-    fn id_of(&self, path: &Path) -> String {
+    pub fn id_of(&self, path: &Path) -> String {
         path.strip_prefix(self.notes_dir())
             .unwrap_or(path)
             .components()
@@ -182,7 +191,7 @@ impl Vault {
     }
 
     /// Lee una nota para editarla: exige UTF-8 válido (si no, no se toca).
-    fn load_for_edit(&self, id: &str) -> Result<(PathBuf, String, NoteMeta), String> {
+    pub fn load_for_edit(&self, id: &str) -> Result<(PathBuf, String, NoteMeta), String> {
         let path = self.note_path(id)?;
         let bytes = fs::read(&path).map_err(|e| format!("{id}: {e}"))?;
         let text = String::from_utf8(bytes).map_err(|_| format!("{id}: not valid UTF-8, not touching this note"))?;
@@ -346,6 +355,22 @@ impl Vault {
         write_atomic(&path, new_text.as_bytes())
     }
 
+    /// Para los cambios que hace la nota abierta (favorito, carpeta, adjuntos): si el archivo no es
+    /// la versión que muestra la UI, no se toca. Si no, la UI tomaría como propia una fecha que no
+    /// es la del texto que tiene, y el próximo guardado pisaría el cambio de afuera.
+    pub fn expect_mtime(&self, id: &str, expected: Option<i64>) -> Result<(), String> {
+        let Some(expected) = expected else { return Ok(()) };
+        let meta = note::parse(&self.note_path(id)?, &self.notes_dir()).map_err(|e| format!("{id}: {e}"))?;
+        if meta.mtime != expected {
+            return Err(format!("“{}” changed on disk (another app or a sync). Nothing was changed: try again.", meta.title));
+        }
+        Ok(())
+    }
+
+    pub fn mtime(&self, id: &str) -> Result<i64, String> {
+        note::mtime_ms(&self.note_path(id)?).map_err(|e| format!("{id}: {e}"))
+    }
+
     pub fn note_file(&self, id: &str) -> Result<PathBuf, String> {
         self.note_path(id)
     }
@@ -505,10 +530,25 @@ mod tests {
     }
 
     #[test]
+    fn changes_from_an_outdated_view_are_refused() {
+        let (tmp, vault) = temp_vault("expect");
+        let n = vault.scan().into_iter().find(|n| n.id == "Subconsultas.md").unwrap();
+        vault.expect_mtime(&n.id, Some(n.mtime)).unwrap();
+        vault.expect_mtime(&n.id, None).unwrap();
+        assert!(vault.expect_mtime(&n.id, Some(n.mtime - 1)).unwrap_err().contains("changed on disk"));
+        fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    #[test]
     fn filenames_are_safe() {
         assert_eq!(sanitize_filename("a/b: c?"), "a-b- c-");
         assert_eq!(sanitize_filename(".oculta"), "oculta");
         assert_eq!(sanitize_filename("  "), "Untitled");
+        assert_eq!(sanitize_filename(&"a".repeat(300)).len(), 120);
+        for long in ["ж", "漢", "😀"] {
+            let name = sanitize_filename(&long.repeat(300));
+            assert!(name.len() <= 200 && !name.is_empty(), "{}", name.len());
+        }
     }
 
     #[test]

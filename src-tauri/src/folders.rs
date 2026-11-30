@@ -53,6 +53,17 @@ pub fn add(root: &Path, folder: &str) -> Result<Vec<String>, String> {
     Ok(folders)
 }
 
+/// Saca carpetas de la lista (solo la lista: ninguna nota cambia).
+pub fn remove(root: &Path, gone: &[String]) -> Result<(), String> {
+    let all = load(root);
+    let folders: Vec<String> = all.iter().filter(|f| !gone.contains(f)).cloned().collect();
+    if folders.len() == all.len() {
+        return Ok(());
+    }
+    let json = serde_json::to_string_pretty(&FoldersFile { version: 1, folders }).map_err(|e| e.to_string())?;
+    write_atomic(&path(root), json.as_bytes())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

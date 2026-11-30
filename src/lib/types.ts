@@ -53,6 +53,8 @@ export interface Startup extends WorkspaceState {
   devBuild: boolean;
   /** Cómo se instaló, si se actualiza sola desde la app; null = Dev, install.sh o build propio. */
   updates: "appimage" | "deb" | "rpm" | null;
+  /** Textos que no se pudieron guardar (rutas, del más viejo al más nuevo). */
+  recovered: string[];
 }
 
 /** Versión nueva publicada (update.rs). */

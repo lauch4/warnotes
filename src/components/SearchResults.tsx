@@ -1,6 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, type MouseEvent, type ReactNode } from "react";
+import { useDraggable } from "@dnd-kit/core";
 import DOMPurify from "dompurify";
 import { Folder, Paperclip, Pin, Star } from "lucide-react";
+import { dragId } from "../lib/dnd";
 import { formatDate } from "../lib/sorting";
 import type { NoteMeta, SearchHit } from "../lib/types";
 
@@ -19,14 +21,39 @@ interface Props {
   onSelectAll: () => void;
   /** Click en la carpeta de un resultado: ir a esa carpeta con la nota abierta. */
   onGoToFolder: (id: string, folder: string) => void;
+  onNoteMenu: (id: string, orderKey: string | null, e: MouseEvent) => void;
 }
 
 /** Defensa extra: el HTML ya viene escapado desde Rust, pero solo se permite <mark>. */
 const clean = (html: string) => DOMPurify.sanitize(html, { ALLOWED_TAGS: ["mark"], ALLOWED_ATTR: [] });
 const pretty = (path: string) => path.split("/").filter(Boolean).join(" › ");
 
+/** Fila de resultado: se arrastra a una carpeta del sidebar, como las notas de la lista. */
+function ResultRow({ id, className, onOpen, onMenu, children }: {
+  id: string;
+  className: string;
+  onOpen: Props["onOpen"];
+  onMenu: Props["onNoteMenu"];
+  children: ReactNode;
+}) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: dragId("search", id) });
+  return (
+    <li
+      ref={setNodeRef}
+      data-note-id={id}
+      className={`${className}${isDragging ? " dragging" : ""}`}
+      onClick={(e) => onOpen(id, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey })}
+      onContextMenu={(e) => onMenu(id, null, e)}
+      {...attributes}
+      {...listeners}
+    >
+      {children}
+    </li>
+  );
+}
+
 /** Resultados: título, dónde vive la nota, fecha de creación y el fragmento donde matcheó. */
-export function SearchResults({ hits, notesById, selectedId, multi, scopeLabel, onSearchEverywhere, onOpen, onSelectAll, onGoToFolder }: Props) {
+export function SearchResults({ hits, notesById, selectedId, multi, scopeLabel, onSearchEverywhere, onOpen, onSelectAll, onGoToFolder, onNoteMenu }: Props) {
   useEffect(() => {
     if (!selectedId) return;
     document
@@ -61,11 +88,12 @@ export function SearchResults({ hits, notesById, selectedId, multi, scopeLabel, 
             const note = notesById.get(hit.id);
             if (!note) return null;
             return (
-              <li
+              <ResultRow
                 key={hit.id}
-                data-note-id={hit.id}
+                id={hit.id}
                 className={`result-row${hit.id === selectedId && multi.size === 0 ? " selected" : ""}${multi.has(hit.id) ? " multi" : ""}`}
-                onClick={(e) => onOpen(hit.id, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey })}
+                onOpen={onOpen}
+                onMenu={onNoteMenu}
               >
                 <div className="result-title">
                   <span className="note-name" dangerouslySetInnerHTML={{ __html: clean(hit.titleHtml) }} />
@@ -101,7 +129,7 @@ export function SearchResults({ hits, notesById, selectedId, multi, scopeLabel, 
                 {hit.snippetHtml && (
                   <div className="result-snippet" dangerouslySetInnerHTML={{ __html: clean(hit.snippetHtml) }} />
                 )}
-              </li>
+              </ResultRow>
             );
           })}
         </ul>

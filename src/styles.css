@@ -53,6 +53,7 @@
   --mark-bg: rgba(240, 145, 47, 0.35);
   --scroll-thumb: #3a3a3a;
 
+  --md-mark: #f0564a;
   --syn-keyword: #c678dd;
   --syn-string: #98c379;
   --syn-number: #d19a66;
@@ -116,6 +117,11 @@
   --syn-func: #8fb3cf;
   --syn-type: #b8a46a;
   --syn-code: #d9a21b;
+}
+
+/* Los # y ``` del editor, en rojo en todos los temas: más oscuro sobre las páginas claras. */
+:root:is([data-theme="war"], [data-theme="light"], [data-theme="sepia"], [data-theme="aero"]) {
+  --md-mark: #a81818;
 }
 
 /* Detalles de consola: Default (warnotes), War, CIA y KGB. */
@@ -2379,6 +2385,61 @@ body.resizing-image * {
 .result-row.multi {
   background: var(--accent-soft);
   box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* Menú de clic derecho: en el puntero, por encima de todo. */
+.menu-popover.context-menu {
+  position: fixed;
+  right: auto;
+  max-width: 320px;
+  z-index: 1000;
+}
+
+.context-menu .menu-item:focus {
+  outline: none;
+  background: var(--hover-bg);
+}
+
+.context-menu .menu-header {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Confirmar una mudanza a otro workspace. */
+.transfer-facts {
+  padding: 0 14px 10px;
+}
+
+.transfer-facts p {
+  margin: 6px 0 0;
+}
+
+.transfer-facts code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+.warn-text {
+  color: var(--warn);
+}
+
+/* Cambiando de workspace: se espera, sin poder tocar nada. */
+.busy-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  cursor: progress;
+}
+
+/* Cambio de tema (App.tsx, coverWhileRepainting). */
+.theme-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  background: var(--main-bg);
+  pointer-events: none;
 }
 
 /* Carpeta bajo el puntero mientras se arrastran notas. */

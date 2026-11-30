@@ -43,7 +43,7 @@ fn scale() -> usize {
 }
 
 const PIECES: &[&str] = &[
-    "a", "zabbix", "nginx", "rollback", " ", " ", " ", "\n", "\n", "\r\n", "\t", "---", "\n---\n", "# ", "## Título ",
+    "a", "gateway", "nginx", "rollback", " ", " ", " ", "\n", "\n", "\r\n", "\t", "---", "\n---\n", "# ", "## Título ",
     "- ", "* ", "1. ", "> ", "`", "```", "```bash\n", "**", "_", "~~", "[", "]", "(", ")", "[Setup](#setup)",
     "![img](@attachment/x.png)", "[file](@attachment/a b.pdf)", "@attachment/", "|", "| a | b |\n|---|---|\n", "<", ">",
     "<b>", "<script>", "&amp;", "&", "\\", "\"", "'", ":", ": ", "tags: [", "tags: [Linux/Storage, Web]", "tags:\n  - a/b",

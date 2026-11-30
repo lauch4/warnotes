@@ -6,6 +6,37 @@ All notable changes to WarNotes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Right-click a note (in the list or in search results) → **Open Containing Folder**: shows the
+  file in your file manager. Right-click a folder → **Open Notes Folder**.
+- Right-click notes or a folder → **Move to workspace**: the files and the attachments they use
+  move to the other workspace. Every copy is checked, nothing is overwritten, the originals go to
+  the system Trash, and it can be undone.
+- Search results can be dragged onto a folder.
+- If a note can't be saved (full disk, changed elsewhere) when you leave it or close WarNotes, its
+  text is kept in a recovery file and you're told where.
+- `scripts/net-audit.sh`: traces every network call, to check what the README says.
+
+### Changed
+
+- A single Enter is a line break in the preview and in exports, as it looks while writing.
+- In the editor, heading `#` marks and code fences are red in every theme.
+
+### Fixed
+
+- Dragging notes onto a folder in a long sidebar: the list no longer runs away from the pointer.
+- Undo no longer survives switching workspaces (it could change same-named notes there), and what
+  you were typing is saved, and its file renamed, before the switch.
+- Marking a favorite, changing a folder or attaching a file while the note had changed on disk
+  could make the next save overwrite the newer version.
+- Text typed while a note was being reloaded could be lost.
+- Notes titled like `0x80070005` or `.inf`, or with very long non-Latin titles, can be saved.
+- Resizing or exporting images with parentheses in their name (`photo (2).png`).
+- Saving keeps the file's permissions (a `chmod 600` note stays private).
+- Shift+click selects the right range in search results.
+- Switching themes repaints the whole window at once.
+
 ## [1.2.1] - 2026-11-27
 
 ### Fixed

@@ -2,6 +2,7 @@
 // Un solo DndContext (en App) cubre las dos columnas: así una nota se puede soltar
 // sobre una carpeta del sidebar o sobre una subcarpeta de la lista.
 
+import { useEffect } from "react";
 import { closestCenter, pointerWithin, type CollisionDetection, type Modifier } from "@dnd-kit/core";
 import { getEventCoordinates } from "@dnd-kit/utilities";
 
@@ -43,6 +44,46 @@ export const collision: CollisionDetection = (args) => {
   const notes = args.droppableContainers.filter((c) => dropFolder(c.id) === null);
   return closestCenter({ ...args, droppableContainers: notes });
 };
+
+/** Pegado al borde (menos de media fila: la primera y la última visibles también reciben notas). */
+const EDGE = 9;
+/** También un poco afuera de la lista: no hace falta acertarle al borde. */
+const OUTSIDE = 48;
+/** ~11 filas por segundo, siempre igual. */
+const PX_PER_SECOND = 300;
+
+/**
+ * Desplazamiento automático al arrastrar notas hasta el borde de una lista. El de dnd-kit actúa en
+ * el 20 % de arriba y de abajo, y acelera sin tope: en una barra izquierda con scroll, la carpeta
+ * se iba de abajo del mouse. La rueda del mouse también anda mientras se arrastra.
+ */
+export function useEdgeScroll(dragging: boolean) {
+  useEffect(() => {
+    if (!dragging) return;
+    let pointer: { x: number; y: number } | null = null;
+    let last = performance.now();
+    let frame = 0;
+    const onMove = (e: PointerEvent) => (pointer = { x: e.clientX, y: e.clientY });
+    const tick = (now: number) => {
+      const px = (Math.min(now - last, 100) / 1000) * PX_PER_SECOND;
+      last = now;
+      for (const el of pointer ? document.querySelectorAll(".sidebar nav, .note-list") : []) {
+        const { x, y } = pointer!;
+        const r = el.getBoundingClientRect();
+        if (x < r.left || x > r.right) continue;
+        if (y < r.top + EDGE && y > r.top - OUTSIDE) el.scrollTop -= px;
+        else if (y > r.bottom - EDGE && y < r.bottom + OUTSIDE) el.scrollTop += px;
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    window.addEventListener("pointermove", onMove, true);
+    frame = requestAnimationFrame(tick);
+    return () => {
+      window.removeEventListener("pointermove", onMove, true);
+      cancelAnimationFrame(frame);
+    };
+  }, [dragging]);
+}
 
 /** La etiqueta que se arrastra ("12 notes") va abajo a la derecha del puntero, no donde estaba la fila. */
 export const badgeAtCursor: Modifier = ({ activatorEvent, draggingNodeRect, transform }) => {

@@ -13,7 +13,7 @@ interface Hit {
   marks: [number, number][];
 }
 
-/** ¿"zch" está en "zabbix homelab" en orden? Devuelve las posiciones o null. */
+/** ¿"nch" está en "nginx cache homelab" en orden? Devuelve las posiciones o null. */
 function subsequence(text: string, q: string): number[] | null {
   const at: number[] = [];
   let from = 0;
@@ -29,7 +29,7 @@ function subsequence(text: string, q: string): number[] | null {
 /**
  * Notas para lo tipeado. Cada palabra tiene que estar en el título o en sus carpetas
  * (sin tildes ni mayúsculas); pesa más al principio del título o de una palabra.
- * Si no hay ninguna así, vale tipear salteado ("zchl" → "Zabbix container homelab").
+ * Si no hay ninguna así, vale tipear salteado ("nchl" → "Nginx cache homelab").
  * Vacío: las modificadas más recientemente.
  */
 export function rankNotes(notes: NoteMeta[], query: string): Hit[] {

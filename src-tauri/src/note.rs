@@ -111,6 +111,12 @@ fn string_list(v: Option<&Value>, is_tag: bool) -> Vec<String> {
     out
 }
 
+/// La versión del archivo, como va en `NoteMeta::mtime`.
+pub fn mtime_ms(path: &Path) -> std::io::Result<i64> {
+    let t = fs::metadata(path)?.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+    Ok(DateTime::<Utc>::from(t).timestamp_millis())
+}
+
 pub fn parse(path: &Path, notes_dir: &Path) -> std::io::Result<NoteMeta> {
     let bytes = fs::read(path)?;
     let text = String::from_utf8_lossy(&bytes);

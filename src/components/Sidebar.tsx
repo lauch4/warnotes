@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Folder, FolderOpen, FolderTree, Inbox, Layers, Palette, Star, Trash2 } from "lucide-react";
 import { TAGS_SECTION, type TagNode } from "../lib/tags";
 import { THEMES, type Selection, type ThemeChoice, type Workspace } from "../lib/types";
@@ -32,6 +32,8 @@ interface Props {
   customLabel: string;
   onTheme: (t: ThemeChoice) => void;
   onCustomize: () => void;
+  /** Clic derecho en una carpeta (null = All Notes). */
+  onFolderMenu: (path: string | null, e: MouseEvent) => void;
 }
 
 const ICON = 15;
@@ -49,9 +51,10 @@ interface RowProps {
   onToggle?: () => void;
   /** Carpeta que recibe notas arrastradas (path del tag). */
   dropPath?: string;
+  onMenu?: (e: MouseEvent) => void;
 }
 
-function Row({ depth = 0, icon, label, count, selected, flash, onClick, expandable, open, onToggle, dropPath }: RowProps) {
+function Row({ depth = 0, icon, label, count, selected, flash, onClick, expandable, open, onToggle, dropPath, onMenu }: RowProps) {
   const ref = useRef<HTMLDivElement | null>(null);
   const { setNodeRef, isOver } = useDroppable({ id: dropPath ? sidebarFolderDropId(dropPath) : `nodrop:${label}`, disabled: !dropPath });
   useEffect(() => {
@@ -66,6 +69,7 @@ function Row({ depth = 0, icon, label, count, selected, flash, onClick, expandab
       className={`row${selected ? " selected" : ""}${flash ? " flash" : ""}${isOver ? " drop-over" : ""}`}
       style={{ paddingLeft: 6 + depth * 14 }}
       onClick={onClick}
+      onContextMenu={onMenu}
       role="button"
       title={label}
     >
@@ -111,6 +115,7 @@ export function Sidebar(props: Props) {
         open={isOpen(node.path)}
         onToggle={() => onToggle(node.path)}
         dropPath={node.path}
+        onMenu={(e) => props.onFolderMenu(node.path, e)}
       />
       {isOpen(node.path) && node.children.map((c) => renderTag(c, depth + 1))}
     </div>
@@ -158,6 +163,7 @@ export function Sidebar(props: Props) {
           count={counts.all}
           selected={selection.kind === "all"}
           onClick={() => onSelect({ kind: "all" })}
+          onMenu={(e) => props.onFolderMenu(null, e)}
         />
         <Row
           icon={<Star size={ICON} />}

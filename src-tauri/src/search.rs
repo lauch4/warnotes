@@ -636,20 +636,20 @@ mod tests {
     #[test]
     fn snippet_survives_long_words() {
         let mut idx = SearchIndex::new().unwrap();
-        let marks = vec![("zabbix".to_string(), false)];
-        let url = format!("https://host.example/{}/zabbix/{}", "a".repeat(100), "b".repeat(300));
+        let marks = vec![("gateway".to_string(), false)];
+        let url = format!("https://host.example/{}/gateway/{}", "a".repeat(100), "b".repeat(300));
         for body in [
             format!("{}{url} fin", "palabra ".repeat(20)),
             format!("{}{url}", "palabra ".repeat(20)),
             format!("{url} fin"),
             "x".repeat(500),
-            format!("{} zabbix {}", "ñ".repeat(150), "é".repeat(150)),
+            format!("{} gateway {}", "ñ".repeat(150), "é".repeat(150)),
         ] {
             let html = idx.snippet(&body, &marks, &mut HashMap::new());
             assert!(!html.is_empty());
         }
         let html = idx.snippet(&format!("{}{url} fin", "palabra ".repeat(20)), &marks, &mut HashMap::new());
-        assert!(html.contains("<mark>zabbix</mark>"), "{html}");
+        assert!(html.contains("<mark>gateway</mark>"), "{html}");
     }
 
     #[test]
@@ -684,7 +684,7 @@ mod tests {
         std::fs::create_dir_all(dir.join("attachments")).unwrap();
         let words: Vec<&str> = "de la el en con para por que una los servidor server config configuracion configuration \
             kubernetes pod deploy deployment service ingress nginx apache websphere ansible playbook docker container \
-            imagen image red network proxy zabbix dns firewall puerto port usuario user grupo group permiso error warning \
+            imagen image red network proxy gateway dns firewall puerto port usuario user grupo group permiso error warning \
             info debug log logs archivo file disco disk volumen volume lvm storage backup restore base datos database \
             select join where tabla table index indice cluster node nodo memoria memory cpu proceso process systemd \
             journal script bash shell variable funcion function certificado certificate tls ssl clave key token"
@@ -735,7 +735,7 @@ mod tests {
         idx.sync(&vault, &notes).unwrap();
         eprintln!("{} notas, {:.1} MB, índice en {:?}", notes.len(), total as f64 / 1e6, t.elapsed());
         let typing = ["c", "co", "con", "conf", "confi", "config", "configu", "configur", "configura", "configuracion"];
-        let others = ["de", "la ", "server", "kubernetes ", "zabbix", "error log", "\"base datos\"", "deploy -nginx"];
+        let others = ["de", "la ", "server", "kubernetes ", "gateway", "error log", "\"base datos\"", "deploy -nginx"];
         let mut worst = std::time::Duration::ZERO;
         for q in typing.iter().chain(others.iter()) {
             let t = std::time::Instant::now();

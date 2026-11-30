@@ -7,8 +7,10 @@ const VIDEO = /\.(mp4|webm|ogv|mov|m4v)$/i;
 export const isImage = (name: string) => IMAGE.test(name);
 export const isVideo = (name: string) => VIDEO.test(name);
 
-/** "Mi foto.png" -> "@attachment/Mi%20foto.png" (los links de markdown no admiten espacios). */
-export const attachmentUrl = (name: string) => `@attachment/${name.replace(/ /g, "%20")}`;
+const URL_ESCAPES: Record<string, string> = { "%": "%25", " ": "%20", "(": "%28", ")": "%29" };
+/** "Mi foto (2).png" -> "@attachment/Mi%20foto%20%282%29.png": un link de markdown no admite espacios,
+ *  y un paréntesis suelto lo cierra. */
+export const attachmentUrl = (name: string) => `@attachment/${name.replace(/[% ()]/g, (c) => URL_ESCAPES[c])}`;
 
 const stem = (name: string) => name.replace(/\.[^.]+$/, "");
 const escAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
@@ -43,7 +45,8 @@ function codeRanges(md: string): [number, number][] {
   return ranges;
 }
 
-const IMG_RE = /!\[([^\]\n]*)\]\(([^)\n]+?)(?:\s+"([^"\n]*)")?\)|<img\b[^>]*>/gi;
+// El destino puede traer paréntesis propios ("foto (2).png").
+const IMG_RE = /!\[([^\]\n]*)\]\(((?:[^()\n]|\([^()\n]*\))+?)(?:\s+"([^"\n]*)")?\)|<img\b[^>]*>/gi;
 
 /** Imágenes del markdown en orden de aparición (el mismo orden que los <img> de la vista previa). */
 function imageMatches(md: string) {

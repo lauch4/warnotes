@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { flushSync } from "react-dom";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -22,7 +23,10 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { fitLayout } from "./lib/layout";
 import { Plus } from "lucide-react";
 import { MoveDialog } from "./components/MoveDialog";
-import { badgeAtCursor, collision, dropFolder, isSidebarDrop, parseDragId } from "./lib/dnd";
+import { ContextMenu, type ContextMenuState } from "./components/ContextMenu";
+import type { MenuEntry } from "./components/Menu";
+import { TransferDialog, type TransferRequest } from "./components/TransferDialog";
+import { badgeAtCursor, collision, dropFolder, isSidebarDrop, parseDragId, useEdgeScroll } from "./lib/dnd";
 import {
   applyLocally,
   skippedNote,
@@ -89,9 +93,34 @@ const CLOSE_SAVE_MS = 5000;
 
 type Flash = { kind: "tag" | "note"; id: string } | null;
 
+/**
+ * Al cambiar de tema cambia toda la ventana, y WebKit pinta sus capas (barra, lista, nota) por
+ * separado: por un instante se podían ver dos temas mezclados. Se tapa todo con el fondo del tema
+ * nuevo durante dos cuadros; al destaparse, la ventana entera se repinta junta.
+ */
+function coverWhileRepainting() {
+  const cover = document.createElement("div");
+  cover.className = "theme-cover";
+  document.body.append(cover);
+  const uncover = () => cover.remove();
+  requestAnimationFrame(() => requestAnimationFrame(uncover));
+  window.setTimeout(uncover, 250); // con la ventana minimizada no hay cuadros
+}
+
 export default function App() {
   const [startup, setStartup] = useState<Startup | null>(null);
-  const [vault, setVault] = useState<VaultInfo | null>(null);
+  const [vault, setVaultRaw] = useState<VaultInfo | null>(null);
+  /** Carpeta del workspace en pantalla. Lo que llega tarde de otro (un escaneo, una respuesta, un
+   *  rollback) se ignora: mostraría las notas de uno mientras el backend escribe en el otro. */
+  const shownDir = useRef<string | null>(null);
+  const setVault = useCallback(
+    (next: VaultInfo | null | ((v: VaultInfo | null) => VaultInfo | null)) =>
+      setVaultRaw((cur) => {
+        const v = typeof next === "function" ? next(cur) : next;
+        return v && v.dataDir !== shownDir.current ? cur : v;
+      }),
+    [],
+  );
   const [error, setError] = useState<string | null>(null);
   /** Aviso de éxito (se va solo). */
   const [notice, setNotice] = useState<string | null>(null);
@@ -131,7 +160,13 @@ export default function App() {
   /** Notas soltadas sobre una carpeta: el popup pregunta mover o agregar. */
   const [pendingDrop, setPendingDrop] = useState<{ ids: string[]; target: string } | null>(null);
   /** Última acción en bloque: el aviso ofrece deshacerla (también Ctrl+Z fuera del editor). */
-  const [undo, setUndo] = useState<{ text: string; changes: NoteChange[] } | null>(null);
+  /** Deshacer: cambios de carpetas, o (`run`) una mudanza a otro workspace. Vale solo en `active`. */
+  const [undo, setUndo] = useState<{ text: string; dir: string | null; changes?: NoteChange[]; run?: () => Promise<void> } | null>(null);
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  const closeContextMenu = useCallback(() => setContextMenu(null), []);
+  const [transfer, setTransfer] = useState<TransferRequest | null>(null);
+  /** Cambiando de workspace: nada se puede tocar hasta que la pantalla sea la del nuevo. */
+  const [switching, setSwitching] = useState(false);
   useEffect(() => {
     if (!undo) return;
     const t = window.setTimeout(() => setUndo(null), 15000);
@@ -153,13 +188,16 @@ export default function App() {
   const firstRun = useRef(false);
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   /** Guarda la nota que se está editando (lo registra NoteView): se llama antes de cerrar. */
-  const flushRef = useRef<(() => Promise<void>) | null>(null);
+  const flushRef = useRef<((recover?: boolean) => Promise<boolean>) | null>(null);
+  /** Archivos renombrados al guardar (id viejo -> nuevo), para startTransfer. */
+  const renames = useRef(new Map<string, string>());
   /** Guardar antes de cerrar, sin colgar el cierre: si falla, el error ya se mostró; si a los
    *  CLOSE_SAVE_MS no terminó, se cierra igual (y el backend cierra a los 8 s si esto no corre). */
   const flushBeforeClose = useCallback(
     () =>
       Promise.race([
-        (flushRef.current?.() ?? Promise.resolve()).catch(() => {}),
+        // Si no se puede guardar, el texto queda en una copia y se avisa al volver a abrir.
+        (flushRef.current?.(true) ?? Promise.resolve(true)).then(() => {}, () => {}),
         new Promise<void>((resolve) => setTimeout(resolve, CLOSE_SAVE_MS)),
       ]),
     [],
@@ -219,9 +257,13 @@ export default function App() {
   }, [storedPrefs, custom.fontText, custom.fontCode, setPrefs]);
   // Tema = base (atributo data-theme) + colores del perfil Custom + fuentes elegidas, como
   // variables en línea. Se guardan para que index.html las aplique antes del primer render.
-  useEffect(() => {
+  const shownBase = useRef<string | null>(null);
+  useLayoutEffect(() => {
     const root = document.documentElement;
-    root.dataset.theme = theme === "custom" ? custom.base : theme;
+    const base = theme === "custom" ? custom.base : theme;
+    if (shownBase.current !== null && shownBase.current !== base) coverWhileRepainting();
+    shownBase.current = base;
+    root.dataset.theme = base;
     for (const v of PALETTE_VARS) root.style.removeProperty(v);
     const vars = { ...(theme === "custom" ? customVars(custom) : {}), ...fontVars(prefs.fontText, prefs.fontCode) };
     for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
@@ -245,6 +287,7 @@ export default function App() {
       .then((s) => {
         firstRun.current = !s.vault && s.workspaces.length === 0;
         setStartup(s);
+        shownDir.current = s.vault?.dataDir ?? null;
         setVault(s.vault);
         setWorkspaces(s.workspaces);
         setActive(s.active);
@@ -256,6 +299,15 @@ export default function App() {
       unlisten.then((f) => f());
     };
   }, []);
+
+  // Textos que no se pudieron guardar (disco lleno, un conflicto al cerrar): se avisa una vez cada uno.
+  const [recoveredSeen, setRecoveredSeen] = usePersisted<string[]>("recoveredSeen", []);
+  useEffect(() => {
+    const fresh = (startup?.recovered ?? []).filter((p) => !recoveredSeen.includes(p));
+    if (fresh.length === 0) return;
+    setRecoveredSeen(startup?.recovered ?? []);
+    setError(`WarNotes kept text it couldn't save last time:\n${fresh.slice(0, 5).join("\n")}`);
+  }, [startup, recoveredSeen, setRecoveredSeen]);
 
   // La ventana arranca oculta (sin el destello blanco de WebKit) y aparece con la UI ya armada.
   // Si no llegara a pasar (un error al arrancar), el backend la muestra igual a los 3 s.
@@ -448,10 +500,11 @@ export default function App() {
 
   /** Cambia las carpetas de una nota. Si la nota sale de la vista actual, la vista la sigue. */
   const setNoteFolders = useCallback(
-    async (note: NoteMeta, next: string[]): Promise<VaultInfo | null> => {
+    async (note: NoteMeta, next: string[], mtime?: number): Promise<VaultInfo | null> => {
       const prev = vault;
       if (!prev) return null;
       const moved = { ...note, tags: next };
+      const dir = prev.dataDir;
       setVault((v) => v && { ...v, notes: v.notes.map((n) => (n.id === note.id ? moved : n)) });
       if (!matchesSelection(moved, selection, true)) {
         if (next.length > 0) goToTag(next[0]);
@@ -460,11 +513,12 @@ export default function App() {
         setTreeExpanded((p) => [...new Set([...p, ...foldersToReveal(moved, selection.path)])]);
       }
       try {
-        const info = await api.setNoteFolders(note.id, next);
+        const info = await api.setNoteFolders(note.id, next, mtime);
         setVault(info);
         return info;
       } catch (e) {
-        setVault(prev);
+        // Solo lo que se había cambiado: el resto puede tener novedades del disco.
+        setVault((v) => (v?.dataDir === dir ? { ...v, notes: v.notes.map((n) => (n.id === note.id ? { ...n, tags: note.tags } : n)) } : v));
         setError(String(e));
         return null;
       }
@@ -472,23 +526,23 @@ export default function App() {
     [vault, selection, goToTag, setSelection, setTreeExpanded],
   );
 
-  const toggleNoteFolder = (note: NoteMeta, path: string, on: boolean) => {
+  const toggleNoteFolder = (note: NoteMeta, path: string, on: boolean, mtime: number) => {
     const cur = note.tags.map(normTag);
     const next = on ? (cur.includes(path) ? cur : [...cur, path]) : cur.filter((t) => t !== path);
-    return setNoteFolders(note, next);
+    return setNoteFolders(note, next, mtime);
   };
 
-  const createFolderFor = async (note: NoteMeta, path: string): Promise<VaultInfo | null> => {
+  const createFolderFor = async (note: NoteMeta, path: string, mtime: number): Promise<VaultInfo | null> => {
     const p = normTag(path);
     if (!p) return null;
     try {
       const info = await api.createFolder(p);
-      setVault((v) => v && { ...v, folders: info.folders });
+      setVault((v) => (v?.dataDir === info.dataDir ? { ...v, folders: info.folders } : v));
     } catch (e) {
       setError(String(e));
       return null;
     }
-    return toggleNoteFolder(note, p, true);
+    return toggleNoteFolder(note, p, true, mtime);
   };
 
   /** Nota vecina en pantalla: a dónde ir cuando la actual sale de la vista. */
@@ -498,7 +552,7 @@ export default function App() {
   };
 
   /** Favorito, pin, papelera. Si la nota sale de la vista (p. ej. a Trash), pasa a la vecina. */
-  const setFlag = async (note: NoteMeta, flag: NoteFlag, value: boolean): Promise<VaultInfo | null> => {
+  const setFlag = async (note: NoteMeta, flag: NoteFlag, value: boolean, mtime: number): Promise<VaultInfo | null> => {
     const prev = vault;
     if (!prev) return null;
     const changed = { ...note, [flag]: value };
@@ -507,11 +561,11 @@ export default function App() {
     setVault((v) => v && { ...v, notes: v.notes.map((n) => (n.id === note.id ? changed : n)) });
     if (leaves) setNoteId(neighbor);
     try {
-      const info = await api.setNoteFlags(note.id, { [flag]: value });
+      const info = await api.setNoteFlags(note.id, { [flag]: value }, mtime);
       setVault(info);
       return info;
     } catch (e) {
-      setVault(prev);
+      setVault((v) => (v?.dataDir === prev.dataDir ? { ...v, notes: v.notes.map((n) => (n.id === note.id ? { ...n, [flag]: note[flag] } : n)) } : v));
       setError(String(e));
       return null;
     }
@@ -579,8 +633,9 @@ export default function App() {
     setListFolder(null);
     const order = visible.map((n) => n.id);
     if (mods.shift) {
-      const from = anchor.current ?? current?.id ?? id;
-      let a = order.indexOf(from);
+      let a = order.indexOf(anchor.current ?? current?.id ?? id);
+      // El ancla quedó en una nota que ya no se ve (p. ej. se buscó después): vale la abierta.
+      if (a < 0) a = order.indexOf(current?.id ?? "");
       const b = order.indexOf(id);
       if (a < 0) a = b;
       const range = order.slice(Math.min(a, b), Math.max(a, b) + 1);
@@ -643,13 +698,19 @@ export default function App() {
       }
       if (text) {
         setNotice(null);
-        setUndo({ text: text + skippedNote(plan.skipped), changes: plan.undo });
+        if (prev.dataDir === shownDir.current) setUndo({ text: text + skippedNote(plan.skipped), dir: prev.dataDir, changes: plan.undo });
       } else {
         setUndo(null);
         setNotice("Undone.");
       }
     } catch (e) {
-      setVault(prev);
+      const before = new Map(prev.notes.map((n) => [n.id, n]));
+      const touched = new Set(plan.apply.map((c) => c.id));
+      setVault((v) => {
+        if (v?.dataDir !== prev.dataDir) return v;
+        const back = (n: NoteMeta) => ({ ...n, tags: before.get(n.id)?.tags ?? n.tags, deleted: before.get(n.id)?.deleted ?? n.deleted });
+        return { ...v, notes: v.notes.map((n) => (touched.has(n.id) ? back(n) : n)) };
+      });
       setError(String(e));
     }
   };
@@ -668,7 +729,109 @@ export default function App() {
     void runPlan(plan, `${deleted ? "Moved" : "Restored"} ${plural(plan.apply.length, "note")} ${deleted ? "to Trash" : "from Trash"}`);
   };
   const undoLast = () => {
-    if (undo) void runPlan({ apply: undo.changes, undo: [], skipped: [] }, null);
+    if (undo && undo.dir !== shownDir.current) setUndo(null);
+    else if (undo?.run) void undo.run();
+    else if (undo?.changes) void runPlan({ apply: undo.changes, undo: [], skipped: [] }, null);
+  };
+
+  /** Mudar notas (o una carpeta entera) a otro workspace: los archivos cambian de carpeta en el disco. */
+  const moveToWorkspace = async ({ ids, folder, target }: TransferRequest) => {
+    try {
+      // Lo que estés escribiendo en una de esas notas se guarda antes de moverla.
+      if ((await flushRef.current?.()) === false) return;
+      const r = await api.transferNotes(target.path, ids.map((id) => ({ from: id, to: id })), folder, null);
+      setVault(r.vault);
+      setMulti([]);
+      if (r.failed.length > 0) {
+        setError(`${plural(r.failed.length, "note")} could not be moved and stayed here:\n${r.failed.slice(0, 5).join("\n")}`);
+      }
+      // Deshacer = la mudanza al revés, cada nota con el nombre de archivo que tenía.
+      const back = r.moved.map((m) => ({ from: m.to, to: m.from }));
+      if (back.length === 0 && folder === null) return;
+      setNotice(null);
+      setUndo({
+        dir: r.vault.dataDir,
+        text: `Moved ${back.length > 0 ? plural(back.length, "note") : prettyPath(folder ?? "")} to ${target.name}`,
+        run: async () => {
+          setUndo(null);
+          try {
+            const u = await api.transferNotes(target.path, back, null, r.undo);
+            setVault(u.vault);
+            if (u.failed.length > 0) setError(`${plural(u.failed.length, "note")} could not be moved back:\n${u.failed.slice(0, 5).join("\n")}`);
+            else setNotice("Undone.");
+          } catch (e) {
+            setError(String(e));
+          }
+        },
+      });
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setTransfer(null);
+    }
+  };
+  /** Antes de preguntar se termina de guardar la nota abierta: guardarla puede renombrar su archivo. */
+  const startTransfer = async (req: TransferRequest) => {
+    renames.current.clear();
+    if ((await flushRef.current?.()) === false) return;
+    setTransfer({ ...req, ids: req.ids.map((id) => renames.current.get(id) ?? id) });
+  };
+  const reveal = (ids: string[]) => void api.revealNotes(ids).catch((e) => setError(String(e)));
+  const workspaceEntries = (ids: string[], folder: string | null): MenuEntry[] => {
+    const others = workspaces.filter((w) => w.path !== active);
+    return [
+      { kind: "separator" },
+      { kind: "header", label: folder === null ? "Move to workspace" : "Move folder to workspace" },
+      ...others.map<MenuEntry>((w) => ({
+        kind: "item",
+        label: w.name,
+        title: w.path,
+        onSelect: () => void startTransfer({ ids, folder, target: w }),
+      })),
+      ...(others.length === 0
+        ? [{ kind: "item" as const, label: "Add workspace…", title: "You only have one: add another to move notes there", onSelect: () => void addWorkspace() }]
+        : []),
+    ];
+  };
+  /** Clic derecho en una nota: sobre ella, o sobre toda la selección si la nota está en ella. */
+  const noteMenu = (id: string, key: string | null, e: ReactMouseEvent) => {
+    e.preventDefault();
+    const ids = multi.includes(id) ? multi : [id];
+    if (ids.length === 1) selectNote(id, key, { ctrl: false, shift: false });
+    const inTrash = selection.kind === "trash" && !searching;
+    setContextMenu({
+      x: e.clientX,
+      y: e.clientY,
+      entries: [
+        { kind: "header", label: ids.length === 1 ? (notesById.get(id)?.title ?? "") : plural(ids.length, "note") },
+        {
+          kind: "item",
+          label: "Open Containing Folder",
+          title: "Show the file in your system's file manager",
+          onSelect: () => reveal(ids),
+        },
+        ...(inTrash ? [] : workspaceEntries(ids, null)),
+      ],
+    });
+  };
+  /** Clic derecho en una carpeta (null = All Notes). */
+  const folderMenu = (path: string | null, e: ReactMouseEvent) => {
+    e.preventDefault();
+    const inside = path === null ? [] : notes.filter((n) => !n.deleted && n.tags.map(normTag).some((t) => t === path || t.startsWith(`${path}/`)));
+    setContextMenu({
+      x: e.clientX,
+      y: e.clientY,
+      entries: [
+        { kind: "header", label: path === null ? "All Notes" : prettyPath(path) },
+        {
+          kind: "item",
+          label: "Open Notes Folder",
+          title: "Every note is a file in this workspace's notes/ folder. The folders you see here are labels inside each file",
+          onSelect: () => reveal([]),
+        },
+        ...(path === null ? [] : workspaceEntries(inside.map((n) => n.id), path)),
+      ],
+    });
   };
 
   /** Carpeta nueva (vacía) en `.warnotes/folders.json`; queda visible y resaltada en el sidebar. */
@@ -683,7 +846,7 @@ export default function App() {
     if (!existing) {
       try {
         const info = await api.createFolder(p);
-        setVault((v) => v && { ...v, folders: info.folders });
+        setVault((v) => (v?.dataDir === info.dataDir ? { ...v, folders: info.folders } : v));
       } catch (e) {
         setError(String(e));
         return false;
@@ -743,6 +906,7 @@ export default function App() {
     const list = rows.flatMap((r) => (r.kind === "note" && r.orderKey === a.orderKey ? [r.note.id] : []));
     saveOrder(a.orderKey, arrayMove(list, list.indexOf(a.noteId), list.indexOf(b.noteId)), true);
   };
+  useEdgeScroll(dragging !== null);
   const draggedNotes = dragging ? notesFor(dragging) : [];
 
   /** Resultado de agregar adjuntos: actualiza el vault y avisa errores. */
@@ -765,6 +929,7 @@ export default function App() {
 
   const renameToTitle = async (id: string) => {
     const r = await api.renameNoteToTitle(id);
+    renames.current.set(id, r.id);
     setVault(r.vault);
     setNoteId((cur) => (cur === id ? r.id : cur));
   };
@@ -810,7 +975,10 @@ export default function App() {
     setUpdateStep({ kind: "working", progress: null });
     const unlisten = await api.onUpdateProgress((progress) => setUpdateStep({ kind: "working", progress }));
     try {
-      await flushBeforeClose();
+      if ((await flushRef.current?.()) === false) {
+        setUpdateStep({ kind: "available" });
+        return;
+      }
       await api.installUpdate();
     } catch (e) {
       setError(String(e));
@@ -818,7 +986,7 @@ export default function App() {
     } finally {
       unlisten();
     }
-  }, [flushBeforeClose]);
+  }, []);
   // Al abrir (y cada 12 h si queda abierta), si la copia se actualiza sola y está activado.
   const autoUpdates = Boolean(startup?.updates) && prefs.checkUpdates;
   useEffect(() => {
@@ -844,6 +1012,10 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (switching) {
+        e.preventDefault();
+        return;
+      }
       const editable = document.activeElement instanceof HTMLElement && document.activeElement.isContentEditable;
       // Menús: Alt+F / Alt+E / Alt+V / Alt+H.
       if (e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey) {
@@ -913,7 +1085,7 @@ export default function App() {
         (el instanceof HTMLElement && el.isContentEditable)
       )
         return;
-      if (pendingDrop) return;
+      if (pendingDrop || transfer) return;
       // Ctrl+A: seleccionar todas las notas visibles (o resultados).
       if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === "KeyA") {
         e.preventDefault();
@@ -966,7 +1138,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [rows, visible, current, currentKey, selection, goToTag, saveOrder, setNoteId, setLayout, newNote, setUiZoom, pendingDrop, undo, multi, undoLast, menuOpen, prefsTab, about, quickOpen, tour, vault, quit, focusSearch, toggleSidebar, toggleList]);
+  }, [rows, visible, current, currentKey, selection, goToTag, saveOrder, setNoteId, setLayout, newNote, setUiZoom, pendingDrop, transfer, switching, undo, multi, undoLast, menuOpen, prefsTab, about, quickOpen, tour, vault, quit, focusSearch, toggleSidebar, toggleList]);
 
   /** Buscador: escribir, ↑/↓ entre resultados, Enter abre el primero, Escape limpia. */
   const onQuery = (q: string) => {
@@ -994,6 +1166,7 @@ export default function App() {
       selectNote(id, null, mods);
       if (mods.ctrl || mods.shift) return;
     }
+    anchor.current = id;
     setNoteId(id);
     setCurrentKey(null);
     const folder = notesById.get(id)?.tags[0];
@@ -1020,19 +1193,38 @@ export default function App() {
       : { all: "All Notes", favorites: "Favorites", untagged: "All Notes", trash: "Trash" }[scope.kind];
 
   const applyWorkspace = useCallback((w: WorkspaceState) => {
+    shownDir.current = w.vault?.dataDir ?? null;
     setVault(w.vault);
     setWorkspaces(w.workspaces);
     setActive(w.active);
     setError(null);
     setCurrentKey(null);
+    // Todo esto es de las notas del workspace anterior. Un Undo que quedara vivo se aplicaría
+    // sobre las notas del nuevo que tengan el mismo nombre de archivo.
+    setUndo(null);
+    setMulti([]);
+    setPendingDrop(null);
+    setTransfer(null);
+    setContextMenu(null);
+    setListFolder(null);
+    anchor.current = null;
   }, []);
   const runWorkspace = useCallback(
     async (op: () => Promise<WorkspaceState | null>) => {
       try {
+        // Nada se puede tocar desde acá (ni teclado: .app queda inert), y se guarda lo que se está
+        // editando ANTES de cambiar: después ya se escribiría en el otro. Si no se pudo guardar, no
+        // se cambia (el motivo ya está en pantalla).
+        flushSync(() => setSwitching(true));
+        if ((await flushRef.current?.()) === false) return;
         const w = await op();
         if (w) applyWorkspace(w);
       } catch (e) {
+        // Pudo fallar a mitad de camino: se muestra el workspace que quedó abierto de verdad.
+        await api.startup().then(applyWorkspace, () => {});
         setError(String(e));
+      } finally {
+        setSwitching(false);
       }
     },
     [applyWorkspace],
@@ -1156,11 +1348,12 @@ export default function App() {
   ];
 
   return (
-    <div className="app" style={{ gridTemplateColumns: columns }}>
+    <div className="app" style={{ gridTemplateColumns: columns }} inert={switching}>
       <MenuBar menus={menus} open={menuOpen} onOpen={setMenuOpen} />
       <DndContext
         sensors={sensors}
         collisionDetection={collision}
+        autoScroll={false}
         onDragStart={onDragStart}
         onDragOver={onDragOver}
         onDragEnd={onDragEnd}
@@ -1193,6 +1386,7 @@ export default function App() {
           customLabel={customLabel}
           onTheme={setTheme}
           onCustomize={() => setPrefsTab("appearance")}
+          onFolderMenu={folderMenu}
         />
       )}
       {showList && (
@@ -1226,6 +1420,8 @@ export default function App() {
           query={query}
           onQuery={onQuery}
           onSearchKeyDown={onSearchKeyDown}
+          onNoteMenu={noteMenu}
+          onFolderMenu={folderMenu}
           results={
             !searching ? null : hits === null ? (
               <p className="empty">Searching…</p>
@@ -1240,6 +1436,7 @@ export default function App() {
                 onOpen={openResult}
                 onSelectAll={() => setMulti(visible.map((n) => n.id))}
                 onGoToFolder={goToResultFolder}
+                onNoteMenu={noteMenu}
               />
             )
           }
@@ -1267,15 +1464,15 @@ export default function App() {
         />
       ) : current ? (
         <NoteView
-          key={current.id}
+          key={`${vault?.dataDir}:${current.id}`}
           note={current}
           flushRef={flushRef}
           attachmentsDir={vault?.attachmentsDir ?? ""}
           onOpenNote={openNote}
           onOpenTag={goToTag}
           folderTree={tree}
-          onToggleFolder={(path, on) => toggleNoteFolder(current, path, on)}
-          onCreateFolder={(path) => createFolderFor(current, path)}
+          onToggleFolder={(path, on, mtime) => toggleNoteFolder(current, path, on, mtime)}
+          onCreateFolder={(path, mtime) => createFolderFor(current, path, mtime)}
           editing={editing}
           split={split}
           onEditing={setEditing}
@@ -1283,15 +1480,15 @@ export default function App() {
           isNew={newNoteId === current.id}
           onSave={saveNote}
           onRenameToTitle={renameToTitle}
-          onFlag={(flag, value) => setFlag(current, flag, value)}
+          onFlag={(flag, value, mtime) => setFlag(current, flag, value, mtime)}
           onDeleteForever={() => void deleteForever(current)}
           onError={setError}
           onNotice={setNotice}
-          onImport={(paths) => attachResult(api.importAttachments(current.id, paths))}
-          onPasteData={(name, data) => attachResult(api.saveAttachmentData(current.id, name, data))}
-          onRemoveAttachment={async (name) => {
+          onImport={(paths, mtime) => attachResult(api.importAttachments(current.id, paths, mtime))}
+          onPasteData={(name, data, mtime) => attachResult(api.saveAttachmentData(current.id, name, data, mtime))}
+          onRemoveAttachment={async (name, mtime) => {
             try {
-              const v = await api.removeAttachment(current.id, name);
+              const v = await api.removeAttachment(current.id, name, mtime);
               setVault(v);
               return v;
             } catch (e) {
@@ -1345,6 +1542,16 @@ export default function App() {
           onCancel={() => setPendingDrop(null)}
         />
       )}
+      {transfer && (
+        <TransferDialog
+          {...transfer}
+          notes={notesFor(transfer.ids)}
+          onMove={() => moveToWorkspace(transfer)}
+          onCancel={() => setTransfer(null)}
+        />
+      )}
+      {switching && <div className="busy-cover" />}
+      {contextMenu && <ContextMenu {...contextMenu} onClose={closeContextMenu} />}
       {prefsTab && (
         <Preferences
           tab={prefsTab}

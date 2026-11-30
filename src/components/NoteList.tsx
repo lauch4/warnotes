@@ -64,6 +64,9 @@ interface Props {
   onQuery: (q: string) => void;
   /** ↑/↓ recorren resultados, Escape limpia. */
   onSearchKeyDown: (e: KeyboardEvent<HTMLInputElement>) => void;
+  /** Clic derecho en una nota / en una subcarpeta de la lista. */
+  onNoteMenu: (id: string, orderKey: string | null, e: MouseEvent) => void;
+  onFolderMenu: (path: string, e: MouseEvent) => void;
   /** Si hay búsqueda, la lista se reemplaza por los resultados. */
   results: ReactNode | null;
 }
@@ -101,9 +104,10 @@ interface NoteRowProps {
   inMulti: boolean;
   flash: boolean;
   onSelect: Props["onSelectNote"];
+  onMenu: Props["onNoteMenu"];
 }
 
-function NoteRow({ row, selected, inMulti, flash, onSelect }: NoteRowProps) {
+function NoteRow({ row, selected, inMulti, flash, onSelect, onMenu }: NoteRowProps) {
   const { note } = row;
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: dragId(row.orderKey, note.id),
@@ -127,6 +131,7 @@ function NoteRow({ row, selected, inMulti, flash, onSelect }: NoteRowProps) {
         paddingLeft: indent(row.depth) + 20,
       }}
       onClick={(e: MouseEvent) => onSelect(note.id, row.orderKey, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey })}
+      onContextMenu={(e) => onMenu(note.id, row.orderKey, e)}
       title={tooltip}
       {...attributes}
       {...listeners}
@@ -148,10 +153,11 @@ interface FolderRowProps {
   selected: boolean;
   onToggle: (path: string) => void;
   onResetOrder: (orderKey: string) => void;
+  onMenu: Props["onFolderMenu"];
 }
 
 /** Subcarpeta en la vista árbol: click la selecciona y la abre/cierra; recibe notas arrastradas. */
-function FolderRow({ row, custom, selected, onToggle, onResetOrder }: FolderRowProps) {
+function FolderRow({ row, custom, selected, onToggle, onResetOrder, onMenu }: FolderRowProps) {
   const { setNodeRef, isOver } = useDroppable({ id: listFolderDropId(row.path) });
   return (
     <li
@@ -159,6 +165,7 @@ function FolderRow({ row, custom, selected, onToggle, onResetOrder }: FolderRowP
       className={`folder-row${selected ? " selected" : ""}${isOver ? " drop-over" : ""}`}
       style={{ paddingLeft: indent(row.depth) }}
       onClick={() => onToggle(row.path)}
+      onContextMenu={(e) => onMenu(row.path, e)}
       title={row.path}
     >
       <ChevronRight size={13} className={`chevron${row.open ? " open" : ""}`} />
@@ -248,6 +255,7 @@ export function NoteList(props: Props) {
           selected={row.path === props.activeFolder && props.multi.size === 0}
           onToggle={props.onFolderClick}
           onResetOrder={props.onResetOrder}
+          onMenu={props.onFolderMenu}
         />,
       );
       i++;
@@ -273,6 +281,7 @@ export function NoteList(props: Props) {
             inMulti={props.multi.has(r.note.id)}
             flash={r.note.id === props.flashId}
             onSelect={props.onSelectNote}
+            onMenu={props.onNoteMenu}
           />
         ))}
       </SortableContext>,

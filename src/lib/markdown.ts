@@ -37,6 +37,8 @@ hljs.registerAliases(["html"], { languageName: "xml" });
 const md = new MarkdownIt({
   html: true,
   linkify: true,
+  // Un Enter es un salto de línea, como se ve al escribir (en CommonMark puro se juntan las líneas).
+  breaks: true,
   highlight: (code, lang) => {
     const l = lang.trim().toLowerCase();
     if (l && hljs.getLanguage(l)) {

@@ -5,6 +5,7 @@ mod fsutil;
 mod note;
 mod order;
 mod search;
+mod transfer;
 mod update;
 mod vault;
 mod workspace;
@@ -133,6 +134,8 @@ struct Startup {
     dev_build: bool,
     /// "appimage", "deb" o "rpm" si esta copia se puede actualizar sola (update.rs).
     updates: Option<&'static str>,
+    /// Textos que no se pudieron guardar y quedaron en la carpeta de recuperación.
+    recovered: Vec<PathBuf>,
 }
 
 fn workspace_state(inner: &Inner) -> WorkspaceState {
@@ -321,23 +324,67 @@ fn close_vault(inner: &mut Inner) {
     inner._watcher = None;
 }
 
+fn recovery_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path().app_data_dir().map(|d| d.join("recovered")).map_err(|e| e.to_string())
+}
+
+fn recovered_files(app: &AppHandle) -> Vec<PathBuf> {
+    let Ok(dir) = recovery_dir(app).and_then(|d| fs::read_dir(d).map_err(|e| e.to_string())) else { return Vec::new() };
+    let mut files: Vec<PathBuf> = dir.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect();
+    files.sort();
+    files
+}
+
+/// Último recurso: una nota no se pudo guardar (disco lleno, cambió en disco, se borró) y se está
+/// cerrando o cambiando de nota. El texto queda en una carpeta de la app, fuera de las notas.
+#[tauri::command(async)]
+fn keep_recovery_copy(app: AppHandle, title: String, body: String) -> Result<PathBuf, String> {
+    guard(|| {
+        let dir = recovery_dir(&app)?;
+        fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let name = format!("{} {}", chrono::Local::now().format("%Y-%m-%d %H%M%S%3f"), vault::sanitize_filename(&title));
+        let path = vault::unique_path(&dir, &name, "md");
+        let mut opts = fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let mut f = opts.open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        std::io::Write::write_all(&mut f, body.as_bytes()).and_then(|_| f.sync_all()).map_err(|e| e.to_string())?;
+        Ok(path)
+    })
+}
+
 #[tauri::command]
-fn get_startup(state: State<'_, AppState>) -> Startup {
+fn get_startup(app: AppHandle, state: State<'_, AppState>) -> Startup {
     let inner = state.lock();
     Startup {
         ws: workspace_state(&inner),
         error: inner.error.clone(),
         dev_build: cfg!(debug_assertions),
         updates: update::channel(),
+        recovered: recovered_files(&app),
     }
 }
 
 #[tauri::command(async)]
-fn read_note(state: State<'_, AppState>, id: String) -> Result<String, String> {
+fn read_note(state: State<'_, AppState>, id: String) -> Result<NoteBody, String> {
     guard(|| {
         let inner = state.lock();
-        inner.vault.as_ref().ok_or("no data directory open")?.read_body(&id)
+        let vault = inner.vault.as_ref().ok_or("no data directory open")?;
+        // La fecha se toma antes de leer: si el archivo cambia en el medio, se nota después.
+        let mtime = vault.mtime(&id)?;
+        Ok(NoteBody { body: vault.read_body(&id)?, mtime })
     })
+}
+
+/// El texto y la versión (mtime) a la que corresponde.
+#[derive(Serialize)]
+struct NoteBody {
+    body: String,
+    mtime: i64,
 }
 
 #[tauri::command(async)]
@@ -417,9 +464,9 @@ fn clean_folders(folders: &[String]) -> Vec<String> {
 
 /// Cambia las carpetas de una nota (= su `tags:` de Notable).
 #[tauri::command(async)]
-fn set_note_folders(state: State<'_, AppState>, id: String, folders: Vec<String>) -> Result<VaultInfo, String> {
+fn set_note_folders(state: State<'_, AppState>, id: String, folders: Vec<String>, expected_mtime: Option<i64>) -> Result<VaultInfo, String> {
     let clean = clean_folders(&folders);
-    with_vault(&state, |v| v.set_note_folders(&id, &clean)).map(|(_, info)| info)
+    with_vault(&state, |v| v.expect_mtime(&id, expected_mtime).and_then(|_| v.set_note_folders(&id, &clean))).map(|(_, info)| info)
 }
 
 /// Un cambio de una acción en bloque: carpetas nuevas y/o papelera.
@@ -470,12 +517,13 @@ fn set_note_flags(
     favorited: Option<bool>,
     pinned: Option<bool>,
     deleted: Option<bool>,
+    expected_mtime: Option<i64>,
 ) -> Result<VaultInfo, String> {
     let fields: Vec<edit::Field> = [("favorited", favorited), ("pinned", pinned), ("deleted", deleted)]
         .into_iter()
         .filter_map(|(k, v)| v.map(|b| edit::Field::Flag(k, b)))
         .collect();
-    with_vault(&state, |v| v.update_fields(&id, &fields)).map(|(_, info)| info)
+    with_vault(&state, |v| v.expect_mtime(&id, expected_mtime).and_then(|_| v.update_fields(&id, &fields))).map(|(_, info)| info)
 }
 
 /// Guarda lo escrito en el editor. No pisa si el archivo cambió en disco desde `expected_mtime`.
@@ -507,24 +555,24 @@ struct AttachResult {
 
 /// Arrastrar archivos a la nota: se copian a `attachments/` y se registran en la nota.
 #[tauri::command(async)]
-fn import_attachments(state: State<'_, AppState>, id: String, paths: Vec<PathBuf>) -> Result<AttachResult, String> {
-    with_vault(&state, |v| paths.iter().map(|p| v.import_attachment(&id, p)).collect::<Result<Vec<_>, _>>())
+fn import_attachments(state: State<'_, AppState>, id: String, paths: Vec<PathBuf>, expected_mtime: Option<i64>) -> Result<AttachResult, String> {
+    with_vault(&state, |v| v.expect_mtime(&id, expected_mtime).and_then(|_| paths.iter().map(|p| v.import_attachment(&id, p)).collect::<Result<Vec<_>, _>>()))
         .map(|(names, vault)| AttachResult { names, vault })
 }
 
 /// Pegar una imagen del portapapeles (bytes en base64).
 #[tauri::command(async)]
-fn save_attachment_data(state: State<'_, AppState>, id: String, name: String, data: String) -> Result<AttachResult, String> {
+fn save_attachment_data(state: State<'_, AppState>, id: String, name: String, data: String, expected_mtime: Option<i64>) -> Result<AttachResult, String> {
     use base64::Engine;
     let bytes = base64::engine::general_purpose::STANDARD.decode(data.as_bytes()).map_err(|e| e.to_string())?;
-    with_vault(&state, |v| v.save_attachment_bytes(&id, &name, &bytes))
+    with_vault(&state, |v| v.expect_mtime(&id, expected_mtime).and_then(|_| v.save_attachment_bytes(&id, &name, &bytes)))
         .map(|(name, vault)| AttachResult { names: vec![name], vault })
 }
 
 /// Saca un adjunto de la lista de la nota (el archivo no se borra).
 #[tauri::command(async)]
-fn remove_attachment(state: State<'_, AppState>, id: String, name: String) -> Result<VaultInfo, String> {
-    with_vault(&state, |v| v.remove_attachment(&id, &name)).map(|(_, info)| info)
+fn remove_attachment(state: State<'_, AppState>, id: String, name: String, expected_mtime: Option<i64>) -> Result<VaultInfo, String> {
+    with_vault(&state, |v| v.expect_mtime(&id, expected_mtime).and_then(|_| v.remove_attachment(&id, &name))).map(|(_, info)| info)
 }
 
 /// Va a la papelera del sistema (recuperable desde el gestor de archivos), nunca `rm`.
@@ -544,6 +592,85 @@ fn open_note_external(app: AppHandle, state: State<'_, AppState>, id: String) ->
             .open_path(path.to_string_lossy(), None::<&str>)
             .map_err(|e| e.to_string())
     })
+}
+
+/// "Open Containing Folder": el gestor de archivos, con esos archivos resaltados. Sin ids, `notes/`.
+#[tauri::command(async)]
+fn reveal_notes(app: AppHandle, state: State<'_, AppState>, ids: Vec<String>) -> Result<(), String> {
+    guard(|| {
+        let (paths, dir) = {
+            let inner = state.lock();
+            let vault = inner.vault.as_ref().ok_or("no data directory open")?;
+            let paths = ids.iter().map(|id| vault.note_file(id)).collect::<Result<Vec<_>, _>>()?;
+            (paths, vault.notes_dir())
+        };
+        if paths.is_empty() {
+            return app.opener().open_path(dir.to_string_lossy(), None::<&str>).map_err(|e| e.to_string());
+        }
+        tauri_plugin_opener::reveal_items_in_dir(&paths).map_err(|e| e.to_string())
+    })
+}
+
+/// El otro workspace de una mudanza: tiene que estar en la lista de la app.
+fn other_workspace(inner: &Inner, path: &Path) -> Result<Vault, String> {
+    if !inner.config.contains(path) {
+        return Err(format!("{} is not in the workspace list", path.display()));
+    }
+    Vault::open(path)
+}
+
+#[tauri::command(async)]
+fn preview_transfer(state: State<'_, AppState>, target: PathBuf, ids: Vec<String>) -> Result<transfer::Preview, String> {
+    guard(|| {
+        let inner = state.lock();
+        let vault = inner.vault.as_ref().ok_or("no data directory open")?;
+        transfer::preview(vault, &other_workspace(&inner, &target)?, &inner.notes, &ids)
+    })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TransferResult {
+    #[serde(flatten)]
+    outcome: transfer::Outcome,
+    vault: VaultInfo,
+}
+
+/// Mueve notas entre el workspace abierto y `other`. `folder`: se mueve esa carpeta entera, así que
+/// sus subcarpetas vacías van también. `undo` = la mudanza al revés (de `other` al abierto).
+/// Los originales quedan en la papelera del sistema (transfer.rs).
+#[tauri::command(async)]
+fn transfer_notes(
+    state: State<'_, AppState>,
+    other: PathBuf,
+    notes: Vec<transfer::Moved>,
+    folder: Option<String>,
+    undo: Option<transfer::Undo>,
+) -> Result<TransferResult, String> {
+    let other = {
+        let inner = state.lock();
+        other_workspace(&inner, &other)?
+    };
+    let (outcome, vault) = with_vault(&state, |v| {
+        let (src, dst) = if undo.is_some() { (&other, v) } else { (v, &other) };
+        let discard = |p: &Path| trash::delete(p).map_err(|e| format!("{}: {e}", p.display()));
+        let mut outcome = transfer::move_notes(src, dst, &notes, undo.as_ref().map(|u| &u.attachments), &discard)?;
+        let (going, take) = match (&undo, &folder) {
+            (Some(u), _) => (u.folders.clone(), u.new_folders.clone()),
+            (None, Some(f)) => {
+                let going = transfer::manual_folders(src, f);
+                (going.clone(), going)
+            }
+            (None, None) => Default::default(),
+        };
+        // Las notas ya se movieron: si esto falla se avisa, sin perder la lista para deshacer.
+        match transfer::move_manual_folders(src, dst, &going, &take) {
+            Ok(new) => (outcome.undo.folders, outcome.undo.new_folders) = (going, new),
+            Err(e) => outcome.failed.push(format!("folder list: {e}")),
+        }
+        Ok(outcome)
+    })?;
+    Ok(TransferResult { outcome, vault })
 }
 
 /// Crea una carpeta (puede quedar vacía) en `.warnotes/folders.json`.
@@ -850,6 +977,10 @@ pub fn run() {
             create_note,
             delete_note_permanently,
             open_note_external,
+            reveal_notes,
+            keep_recovery_copy,
+            preview_transfer,
+            transfer_notes,
             create_folder,
             export_note,
             import_attachments,

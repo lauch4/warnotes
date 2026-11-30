@@ -21,7 +21,7 @@ const BODY_WIDTH_DXA: usize = 9638;
 const MAX_IMAGE_PX: u32 = 620;
 
 /// "a%20b.png" -> "a b.png" (los links de markdown-it vienen codificados).
-fn percent_decode(s: &str) -> String {
+pub fn percent_decode(s: &str) -> String {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -71,9 +71,29 @@ fn mime_of(path: &Path) -> &'static str {
     }
 }
 
+/// Dónde termina el destino de un link: en el ")" que lo cierra ("foto (2).png" tiene los suyos),
+/// o en uno de `stops`.
+pub fn link_end(s: &str, stops: &[char]) -> usize {
+    let mut depth = 0;
+    s.char_indices()
+        .find(|&(_, c)| match c {
+            '(' => {
+                depth += 1;
+                false
+            }
+            ')' if depth > 0 => {
+                depth -= 1;
+                false
+            }
+            ')' => true,
+            c => stops.contains(&c),
+        })
+        .map_or(s.len(), |(i, _)| i)
+}
+
 /// Fin del nombre de un adjunto dentro de un link/atributo.
 fn name_end(s: &str) -> usize {
-    s.find(|c: char| matches!(c, ')' | '"' | '\'' | '\n' | '>' | ' ' | '\t')).unwrap_or(s.len())
+    link_end(s, &['"', '\'', '\n', '>', ' ', '\t'])
 }
 
 // ---------------------------------------------------------------- Markdown
@@ -89,7 +109,8 @@ fn unlink_internal(md: &str) -> String {
                 let text = &rest[1..close];
                 let after = &rest[close + 2..];
                 if !text.contains('\n') && (after.starts_with("@note/") || after.starts_with("@tag/")) {
-                    if let Some(end) = after.find(')') {
+                    let end = link_end(after, &['\n']);
+                    if after[end..].starts_with(')') {
                         out.push_str(text);
                         i += close + 2 + end + 1;
                         continue;
@@ -423,8 +444,8 @@ impl<'a> DocxBuilder<'a> {
                     self.text(plain.trim_end_matches('\n'));
                 }
             }
-            Event::SoftBreak => self.text(" "),
-            Event::HardBreak => self.push_run(Run::new().add_break(BreakType::TextWrapping)),
+            // Un Enter es un salto de línea, igual que en la vista previa (breaks: true en markdown.ts).
+            Event::SoftBreak | Event::HardBreak => self.push_run(Run::new().add_break(BreakType::TextWrapping)),
             Event::Rule => {
                 self.flush_para();
                 let p = Paragraph::new()
@@ -664,6 +685,10 @@ mod tests {
         let md = fs::read_to_string(out_dir.join("Mi nota.md")).unwrap();
         assert!(md.contains("![d](Mi%20nota%20files/diagrama-joins.png)"), "{md}");
         assert!(md.contains("Ver Subconsultas y [web](https://x.y)."), "{md}");
+        assert_eq!(unlink_internal("[a](@note/Nota (2).md) y [b](@tag/x)."), "a y b.");
+        assert_eq!(name_end("foto%20(2).png) sigue"), "foto%20(2).png".len());
+        assert_eq!(name_end("foto.png)"), "foto.png".len());
+        assert_eq!(name_end("foto (2).png"), "foto".len(), "un espacio sin codificar corta, como en Markdown");
         assert!(out_dir.join("Mi nota files/diagrama-joins.png").is_file());
         fs::remove_dir_all(&out_dir).unwrap();
     }

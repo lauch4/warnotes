@@ -78,7 +78,7 @@ export function BulkPanel({ notes, view, viewLabel, tree, onFolders, onCreateFol
       <div className="bulk-body">
         <h2>{plural(notes.length, "note")} selected</h2>
         <p className="muted">
-          {inTrash ? "Restore them, or pick an action:" : "Drag them onto a folder in the sidebar, or:"}
+          {inTrash ? "Restore them, or pick an action:" : "Drag them onto a folder in the sidebar or in the list, right-click them to send them to another workspace, or:"}
         </p>
         <div className="bulk-actions">
           {inTrash ? (

@@ -39,14 +39,16 @@ export type NoteFlag = "favorited" | "pinned" | "deleted";
 interface Props {
   note: NoteMeta;
   /** App lo llama antes de cerrar la ventana (Quit, X): guarda lo que estás escribiendo. */
-  flushRef: { current: (() => Promise<void>) | null };
+  /** Guarda lo pendiente. false = no se pudo (con `recover`, el texto quedó en una copia aparte). */
+  flushRef: { current: ((recover?: boolean) => Promise<boolean>) | null };
   attachmentsDir: string;
   onOpenNote: (target: string) => void;
   onOpenTag: (path: string) => void;
   /** Árbol de carpetas del workspace, para el selector 📁. */
   folderTree: TagNode[];
-  onToggleFolder: (path: string, on: boolean) => Promise<VaultInfo | null>;
-  onCreateFolder: (path: string) => Promise<VaultInfo | null>;
+  /** `mtime`: la versión que muestra la nota; si en disco hay otra, el cambio se rechaza. */
+  onToggleFolder: (path: string, on: boolean, mtime: number) => Promise<VaultInfo | null>;
+  onCreateFolder: (path: string, mtime: number) => Promise<VaultInfo | null>;
   editing: boolean;
   split: boolean;
   onEditing: (on: boolean) => void;
@@ -56,15 +58,15 @@ interface Props {
   onSave: (id: string, body: string, expectedMtime: number) => Promise<VaultInfo>;
   /** Al terminar de editar, si cambió el título: el archivo pasa a llamarse igual. */
   onRenameToTitle: (id: string) => Promise<void>;
-  onFlag: (flag: NoteFlag, value: boolean) => Promise<VaultInfo | null>;
+  onFlag: (flag: NoteFlag, value: boolean, mtime: number) => Promise<VaultInfo | null>;
   onDeleteForever: () => void;
   onError: (message: string) => void;
   /** Aviso verde (p. ej. "Exported…"). */
   onNotice: (message: string) => void;
   /** Adjuntos: archivos soltados / elegidos, imagen pegada, quitar de la lista. */
-  onImport: (paths: string[]) => Promise<AttachResult | null>;
-  onPasteData: (name: string, base64: string) => Promise<AttachResult | null>;
-  onRemoveAttachment: (name: string) => Promise<VaultInfo | null>;
+  onImport: (paths: string[], mtime: number) => Promise<AttachResult | null>;
+  onPasteData: (name: string, base64: string, mtime: number) => Promise<AttachResult | null>;
+  onRemoveAttachment: (name: string, mtime: number) => Promise<VaultInfo | null>;
 }
 
 /** ArrayBuffer -> base64 (en pedazos, para imágenes grandes). */
@@ -131,7 +133,15 @@ export function NoteView(props: Props) {
   const timer = useRef<number | undefined>(undefined);
   /** mtime de la versión que tenemos (leída o guardada por nosotros). */
   const knownMtime = useRef(note.mtime);
+  /** Ya se leyó el texto al menos una vez. */
+  const loaded = useRef(false);
+  const alive = useRef(true);
   const titleAtStart = useRef(note.title);
+  /** Título según la última escritura: al guardar cambia antes de que llegue el `note` nuevo. */
+  const titleNow = useRef(note.title);
+  useEffect(() => {
+    titleNow.current = note.title;
+  }, [note.title]);
   const noteRef = useRef(note);
   noteRef.current = note;
   const propsRef = useRef(props);
@@ -145,17 +155,32 @@ export function NoteView(props: Props) {
         ? pretty(folders[0])
         : `${pretty(folders[0])}  +${folders.length - 1}`;
 
-  const load = useCallback(() => {
-    const mtime = noteRef.current.mtime;
+  /** Lee la nota del disco. `discard` = el usuario eligió quedarse con esa versión. */
+  const load = useCallback((discard = false): Promise<void> => {
+    if (discard) {
+      window.clearTimeout(timer.current);
+      dirty.current = false;
+    }
     return api
       .readNote(noteRef.current.id)
-      .then((c) => {
-        latest.current = c;
+      .then(({ body, mtime }) => {
+        // Justo se está escribiendo (guardado, favorito, carpeta): lo leído puede ser de antes.
+        if (saving.current) return saving.current.then(() => load());
+        if (dirty.current) {
+          // Se escribió mientras se leía: no se pisa lo tipeado. Solo es un conflicto si cambió afuera.
+          if (mtime !== knownMtime.current) setConflict(true);
+          return;
+        }
         knownMtime.current = mtime;
-        setContent(c);
-        setLoadVersion((v) => v + 1);
         setError(null);
         setConflict(false);
+        // Mismo texto (cambió una carpeta, un favorito): no se toca el editor, ni el cursor ni Ctrl+Z.
+        if (loaded.current && body === latest.current) return;
+        loaded.current = true;
+        latest.current = body;
+        setContent(body);
+        setSaveState("saved");
+        setLoadVersion((v) => v + 1);
       })
       .catch((e) => setError(String(e)));
   }, []);
@@ -167,56 +192,89 @@ export function NoteView(props: Props) {
   /** Adopta el mtime de nuestra propia escritura, para no confundirla con un cambio externo. */
   const adopt = (info: VaultInfo | null | undefined) => {
     const n = info?.notes.find((x) => x.id === noteRef.current.id);
-    if (n) knownMtime.current = n.mtime;
+    if (!n) return;
+    knownMtime.current = n.mtime;
+    titleNow.current = n.title;
   };
 
-  const saveNow = async () => {
-    if (!dirty.current) return;
+  /** true = en el disco está lo que se ve. Si falla, el texto queda pendiente (y el error, avisado). */
+  const saveNow = async (): Promise<boolean> => {
+    if (!dirty.current) return true;
     dirty.current = false;
     setSaveState("saving");
     try {
       adopt(await propsRef.current.onSave(noteRef.current.id, latest.current, knownMtime.current));
       setSaveState(dirty.current ? "dirty" : "saved");
+      setConflict(false);
+      return true; // aunque se haya seguido escribiendo: eso se guarda en la próxima
     } catch (e) {
       dirty.current = true;
       setSaveState("dirty");
       if (String(e).includes("changed on disk")) setConflict(true);
       propsRef.current.onError(String(e));
+      return false;
     }
   };
 
   /** Cola de escrituras: nunca corren dos a la vez sobre la misma nota. */
-  const enqueue = useCallback((job: () => Promise<void>): Promise<void> => {
-    const next: Promise<void> = (saving.current ?? Promise.resolve()).then(job).finally(() => {
-      if (saving.current === next) saving.current = null;
+  const enqueue = useCallback((job: () => Promise<unknown>): Promise<void> => {
+    const next: Promise<void> = (saving.current ?? Promise.resolve()).then(job).then(() => {}).finally(() => {
+      if (saving.current !== next) return;
+      saving.current = null;
+      // Un cambio de afuera que llegó mientras se escribía no se atendió: se mira ahora (con la
+      // pantalla ya al día). Si el texto es el mismo, load() no toca nada.
+      window.setTimeout(() => {
+        if (alive.current && !saving.current && !dirty.current && noteRef.current.mtime !== knownMtime.current) void load();
+      }, 300);
     });
     saving.current = next;
     return next;
-  }, []);
+  }, [load]);
 
   const save = useCallback(() => enqueue(saveNow), [enqueue]);
 
   /** Carpetas, favorito, pin, papelera: primero se guarda lo que estás escribiendo. */
   const writeOp = useCallback(
-    (op: () => Promise<VaultInfo | null>) => {
+    (op: (mtime: number) => Promise<VaultInfo | null>) => {
       window.clearTimeout(timer.current);
       return enqueue(async () => {
-        await saveNow();
-        adopt(await op());
+        // Si lo escrito no se pudo guardar, no se sigue: adoptar la fecha del archivo haría que el
+        // próximo guardado pise la versión que está en el disco.
+        if (!(await saveNow())) return;
+        adopt(await op(knownMtime.current));
       });
     },
     [enqueue],
   );
 
   /** Terminar de editar: guardar lo pendiente y, si cambió el título, renombrar el archivo. */
-  const finish = useCallback(async () => {
+  const finish = useCallback(async (recover = false): Promise<boolean> => {
     window.clearTimeout(timer.current);
-    await save();
-    if (!dirty.current && noteRef.current.title !== titleAtStart.current) {
-      titleAtStart.current = noteRef.current.title;
+    // Si se sigue tipeando mientras se guarda, otra vuelta (con tope, por si algo tipea sin parar).
+    let ok = true;
+    for (let i = 0; i < 5 && ok; i++) {
+      await enqueue(async () => {
+        ok = await saveNow();
+      });
+      if (!dirty.current) break;
+    }
+    window.clearTimeout(timer.current);
+    if (!dirty.current && titleNow.current !== titleAtStart.current) {
+      titleAtStart.current = titleNow.current;
       await propsRef.current.onRenameToTitle(noteRef.current.id).catch((e) => propsRef.current.onError(String(e)));
     }
-  }, [save]);
+    if (!dirty.current) return true;
+    if (recover) {
+      await api
+        .keepRecoveryCopy(noteRef.current.title, latest.current)
+        .then((path) => {
+          dirty.current = false;
+          propsRef.current.onError(`“${noteRef.current.title}” couldn't be saved. Your text is safe in:\n${path}`);
+        })
+        .catch((e) => propsRef.current.onError(String(e)));
+    }
+    return false;
+  }, [enqueue]);
 
   // Cambio en disco que no hicimos nosotros (otro editor, Dropbox): recargar si no hay nada sin guardar.
   useEffect(() => {
@@ -231,7 +289,14 @@ export function NoteView(props: Props) {
     if (wasEditing.current && !editing) void finish();
     wasEditing.current = editing;
   }, [editing, finish]);
-  useEffect(() => () => void finish(), [finish]);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  // Al irse de la nota: si no se puede guardar, el texto no se tira.
+  useEffect(() => () => void finish(true), [finish]);
   useEffect(() => {
     const ref = propsRef.current.flushRef;
     ref.current = finish;
@@ -328,14 +393,14 @@ export function NoteView(props: Props) {
    * Copia/guarda adjuntos (primero guarda lo que estás escribiendo). En Edit Mode los inserta
    * en el texto; fuera (solo "Add attachments…" del 📎) quedan en la lista de la nota.
    */
-  const attach = async (op: () => Promise<AttachResult | null>, at?: { x: number; y: number }) => {
+  const attach = async (op: (mtime: number) => Promise<AttachResult | null>, at?: { x: number; y: number }) => {
     if (noteRef.current.metadataError) {
       propsRef.current.onError("This note's front matter is broken: fix it before adding attachments.");
       return;
     }
     let names: string[] = [];
-    await writeOp(async () => {
-      const r = await op();
+    await writeOp(async (mtime) => {
+      const r = await op(mtime);
       names = r?.names ?? [];
       return r?.vault ?? null;
     });
@@ -348,7 +413,7 @@ export function NoteView(props: Props) {
     void (async () => {
       for (const f of files) {
         const data = toBase64(await f.arrayBuffer());
-        await attach(() => propsRef.current.onPasteData(pastedName(f), data));
+        await attach((mtime) => propsRef.current.onPasteData(pastedName(f), data, mtime));
       }
     })();
   };
@@ -356,7 +421,7 @@ export function NoteView(props: Props) {
   const addFromDialog = async () => {
     const picked = await openDialog({ multiple: true, title: `Add attachments to “${note.title}”` });
     const paths = Array.isArray(picked) ? picked : picked ? [picked] : [];
-    if (paths.length) await attach(() => propsRef.current.onImport(paths));
+    if (paths.length) await attach((mtime) => propsRef.current.onImport(paths, mtime));
   };
 
   // Arrastrar archivos desde el escritorio (Tauri da las rutas reales).
@@ -383,7 +448,7 @@ export function NoteView(props: Props) {
         if (p.type === "drop") {
           setDropping(false);
           if (!over || !p.paths.length) return;
-          if (editing) void attach(() => propsRef.current.onImport(p.paths), { x, y });
+          if (editing) void attach((mtime) => propsRef.current.onImport(p.paths, mtime), { x, y });
           else propsRef.current.onNotice(EDIT_FIRST);
         } else {
           setDropping(over ? (editing ? "ok" : "blocked") : false);
@@ -528,8 +593,8 @@ export function NoteView(props: Props) {
           <FolderPicker
             tree={props.folderTree}
             selected={folders}
-            onToggle={(path, on) => void writeOp(() => props.onToggleFolder(path, on))}
-            onCreate={(path) => void writeOp(() => props.onCreateFolder(path))}
+            onToggle={(path, on) => void writeOp((mtime) => props.onToggleFolder(path, on, mtime))}
+            onCreate={(path) => void writeOp((mtime) => props.onCreateFolder(path, mtime))}
             onOpen={(path) => {
               setPickerOpen(false);
               onOpenTag(path);
@@ -575,7 +640,7 @@ export function NoteView(props: Props) {
                       title="Remove from this note (the file is kept)"
                       onClick={(e) => {
                         e.stopPropagation();
-                        void writeOp(() => props.onRemoveAttachment(name));
+                        void writeOp((mtime) => props.onRemoveAttachment(name, mtime));
                       }}
                     >
                       <X size={12} />
@@ -617,7 +682,7 @@ export function NoteView(props: Props) {
           <button
             className={`tb${note.favorited ? " on-fav" : ""}`}
             title={note.favorited ? "Unfavorite" : "Favorite"}
-            onClick={() => void writeOp(() => props.onFlag("favorited", !note.favorited))}
+            onClick={() => void writeOp((mtime) => props.onFlag("favorited", !note.favorited, mtime))}
             disabled={locked}
           >
             <Star size={16} fill={note.favorited ? "currentColor" : "none"} />
@@ -625,7 +690,7 @@ export function NoteView(props: Props) {
           <button
             className={`tb${note.pinned ? " on-pin" : ""}`}
             title={note.pinned ? "Unpin" : "Pin: keep it on top of its list"}
-            onClick={() => void writeOp(() => props.onFlag("pinned", !note.pinned))}
+            onClick={() => void writeOp((mtime) => props.onFlag("pinned", !note.pinned, mtime))}
             disabled={locked}
           >
             <Pin size={16} fill={note.pinned ? "currentColor" : "none"} />
@@ -638,7 +703,7 @@ export function NoteView(props: Props) {
               <button
                 className="tb labeled"
                 title="Restore from Trash"
-                onClick={() => void writeOp(() => props.onFlag("deleted", false))}
+                onClick={() => void writeOp((mtime) => props.onFlag("deleted", false, mtime))}
                 disabled={locked}
               >
                 <RotateCcw size={16} />
@@ -657,7 +722,7 @@ export function NoteView(props: Props) {
             <button
               className="tb"
               title="Move to Trash"
-              onClick={() => void writeOp(() => props.onFlag("deleted", true))}
+              onClick={() => void writeOp((mtime) => props.onFlag("deleted", true, mtime))}
               disabled={locked}
             >
               <Trash2 size={16} />
@@ -733,7 +798,7 @@ export function NoteView(props: Props) {
           {conflict && (
             <span className="warn">
               <AlertTriangle size={13} /> Changed on disk while you were editing. Your text wasn't saved: copy it, then
-              <button className="link-button" onClick={() => void load()}>
+              <button className="link-button" onClick={() => void load(true)}>
                 reload the note
               </button>
             </span>

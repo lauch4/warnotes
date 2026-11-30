@@ -58,8 +58,8 @@ Runbooks hold hostnames, internal procedures and, sometimes, credentials. Nobody
 > version when it opens (and every 12 hours if it stays open). It's a plain download of a small file (`latest.json`)
 > that carries nothing about you or your notes. Updates are bug fixes, stability work and new features; each one is
 > signed, nothing is installed until you click **Update and restart**, and you can turn the check off in
-> **Preferences → General**. With it off, WarNotes opens no network connections at all: we checked by tracing every
-> connection the app and its web view make.
+> **Preferences → General**. With it off, WarNotes opens no network connections at all. Check it yourself:
+> [`scripts/net-audit.sh`](scripts/net-audit.sh) traces every network call the app and its web view make.
 
 ## What it does
 
@@ -185,7 +185,7 @@ Download the file for your Linux from the [latest release](https://github.com/la
 |---|---|---|
 | Fedora | `WarNotes-<version>-1.x86_64.rpm` | `sudo dnf install ./WarNotes-*.x86_64.rpm` |
 | Ubuntu 22.04+, Debian 12+ and derivatives (Linux Mint, Pop!_OS) | `WarNotes_<version>_amd64.deb` | `sudo apt install ./WarNotes_*_amd64.deb` |
-| Any other distro | `WarNotes_<version>_amd64.AppImage` | `chmod +x WarNotes_*.AppImage`, then run it |
+| Any other distro from 2022 on (glibc 2.35+) | `WarNotes_<version>_amd64.AppImage` | `chmod +x WarNotes_*.AppImage`, then run it |
 
 The rpm and the deb add WarNotes to your app menu and install what it needs (WebKitGTK). To check a
 download: `sha256sum -c SHA256SUMS --ignore-missing`. To uninstall: `sudo dnf remove war-notes` or
