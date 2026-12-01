@@ -23,6 +23,9 @@ dist-ssr
 *.sln
 *.sw?
 
+# Notas internas de desarrollo: viven fuera del repo (../docs.md)
+/docs.md
+
 # Datos reales del usuario: nunca al repo
 private/
 fixtures/*/.warnotes/

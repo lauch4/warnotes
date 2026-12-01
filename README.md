@@ -221,8 +221,6 @@ npm run app:dev          # development build ("WarNotes Dev", its own settings):
 cd src-tauri && cargo test
 ```
 
-Internals, design decisions and the roadmap are in [`docs.md`](docs.md) (in Spanish).
-
 ## Tech
 
 [Tauri 2](https://tauri.app) (Rust) · React 19 + TypeScript · [CodeMirror 6](https://codemirror.net) ·

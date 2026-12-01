@@ -142,4 +142,4 @@ First version: everything below is new.
 [1.1.1]: https://github.com/lauch4/warnotes/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/lauch4/warnotes/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/lauch4/warnotes/compare/v1.0.0...v1.0.1
-[1.0.0]: https://github.com/lauch4/warnotes/releases/tag/v1.0.0
+[1.0.0]: https://github.com/lauch4/warnotes/tree/v1.0.0

@@ -1,6 +1,6 @@
 //! Búsqueda: índice Tantivy EN MEMORIA (nunca se escribe nada en la carpeta de notas).
 //!
-//! Por qué es mejor que la de Notable (ver docs.md):
+//! Por qué es mejor que la de Notable:
 //! - palabra completa, no substring ("in" no matchea "join");
 //! - ranking BM25: título ×3, carpeta ×1.5, cuerpo ×1;
 //! - sin acentos ni mayúsculas ("funcion" encuentra "función");
