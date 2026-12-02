@@ -15,7 +15,7 @@
 
 ## Contents
 
-- [Built to work. Period.](#built-to-work-period) · [Your notes stay yours](#your-notes-stay-yours)
+- [No over-engineering](#no-over-engineering) · [Your notes stay yours](#your-notes-stay-yours)
 - [What it does](#what-it-does): [Search](#search-that-finds-what-you-meant) ·
   [Folders](#folders-not-tag-soup) · [Images](#images-the-way-a-word-processor-does-it) ·
   [Export](#export-the-way-your-team-works) · [Your files](#your-files-handled-with-care)
@@ -24,11 +24,12 @@
 
 ---
 
-## Built to work. Period.
+## No over-engineering
 
-WarNotes isn't designed to look modern or clever. It's designed to be **robust and practical**: no startup polish,
-no over-engineering, nothing to learn before you can write a note. And it's **yours to shape**: pick a theme, a
-terminal palette and your fonts, and override any color in **Customize**.
+That's the whole idea, and what sets WarNotes apart. It does what a sysadmin needs from their notes (write, find,
+group, attach, export) and nothing else: no plugins, no account, no AI, no dashboards, nothing to learn before you can
+write a note. It isn't designed to look modern or clever; it's designed to be **robust and practical**. And it's
+**yours to shape**: pick a theme, a terminal palette and your fonts, and override any color in **Customize**.
 
 It's the runbook you open at 3 AM in the middle of an incident. It's the procedure your team follows step by step,
 and the command you only need twice a year and can't afford to get wrong. It looks like a piece of equipment, not a
