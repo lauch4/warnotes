@@ -23,8 +23,9 @@ dist-ssr
 *.sln
 *.sw?
 
-# Notas internas de desarrollo: viven fuera del repo (../docs.md)
+# Notas internas de desarrollo y guía de releases: viven fuera del repo
 /docs.md
+/docs/release.md
 
 # Datos reales del usuario: nunca al repo
 private/

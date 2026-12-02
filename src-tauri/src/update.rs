@@ -5,7 +5,7 @@
 //!
 //! Solo se actualizan las copias que vinieron en un paquete del release: Tauri marca el binario
 //! con su tipo al empaquetar. Dev, `scripts/install.sh` o un build propio no (se actualizan
-//! compilando de nuevo). Ver docs/release.md para la clave de firma y latest.json.
+//! compilando de nuevo). Los paquetes firmados y latest.json los arma scripts/release-build.sh.
 use serde::Serialize;
 use std::path::Path;
 use tauri::utils::config::BundleType;

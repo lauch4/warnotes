@@ -18,7 +18,7 @@ dentro de la app y los deja con latest.json y SHA256SUMS en
 
 Firma: clave privada en ~/.config/warnotes-release/updater.key (o WARNOTES_SIGNING_KEY)
 y su contraseña en el keyring de GNOME (secret-tool lookup service warnotes-updater)
-o en TAURI_SIGNING_PRIVATE_KEY_PASSWORD. Ver docs/release.md.
+o en TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
 
 Opciones:
   --out DIR      carpeta de salida (por defecto ~/warnotes-releases/v<versión>)
@@ -95,7 +95,7 @@ build() {
     die "$OUT ya tiene archivos: borralos o usá --out otra carpeta"
   fi
   log "versión $VERSION, commit $SHA -> $OUT"
-  [[ -r "$KEY" ]] || die "falta la clave de firma $KEY (docs/release.md, sección Updates)"
+  [[ -r "$KEY" ]] || die "falta la clave de firma $KEY (ver --help)"
   if [[ -z "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" ]]; then
     TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(secret-tool lookup service warnotes-updater)" \
       || die "no encontré la contraseña de la clave en el keyring (secret-tool lookup service warnotes-updater)"

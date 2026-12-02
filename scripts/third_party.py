@@ -3,7 +3,7 @@
 
 Junta los crates de Rust (cargo metadata, solo Linux x86_64) y los paquetes npm de
 producción (npm ls --omit=dev), copia sus archivos LICENSE/COPYING/NOTICE y agrupa los
-textos idénticos. Correrlo antes de cada release (ver docs/release.md) y commitear el
+textos idénticos. Correrlo antes de cada release y commitear el
 resultado: el archivo va dentro de los paquetes .deb/.rpm/.AppImage.
 
 Uso: python3 -I scripts/third_party.py [--check]
