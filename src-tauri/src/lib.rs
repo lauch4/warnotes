@@ -19,8 +19,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
-use std::time::Duration;
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
@@ -28,17 +28,56 @@ use vault::{Vault, VaultInfo};
 use workspace::{Config, Workspace};
 
 /// Los comandos son `#[tauri::command(async)]`: los síncronos corren en el hilo de GTK, y una
-/// búsqueda o un guardado lento congelaba la ventana ("no responde"). La excepción es get_startup:
-/// corre una vez, al abrir. El Mutex los ordena entre sí.
+/// búsqueda o un guardado lento congelaba la ventana ("no responde"). El Mutex los ordena entre sí.
 #[derive(Default)]
-struct AppState(Mutex<Inner>);
+struct AppState {
+    inner: Mutex<Inner>,
+    /// Avisa cuando termina de abrirse el workspace o de armarse el índice de búsqueda.
+    changed: Condvar,
+}
 
 impl AppState {
     /// Si un comando entra en pánico con el lock tomado, el Mutex queda "envenenado" y, con
     /// `unwrap()`, todos los comandos siguientes fallaban también: la app quedaba muerta. El
     /// estado se usa igual; el próximo escaneo del disco lo pone al día.
     fn lock(&self) -> MutexGuard<'_, Inner> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Espera, soltando el lock, mientras `busy` sea true (como mucho `max`).
+    fn wait_while<'a>(
+        &self,
+        guard: MutexGuard<'a, Inner>,
+        max: Duration,
+        busy: impl FnMut(&mut Inner) -> bool,
+    ) -> MutexGuard<'a, Inner> {
+        match self.changed.wait_timeout_while(guard, max, busy) {
+            Ok((g, _)) => g,
+            Err(poisoned) => poisoned.into_inner().0,
+        }
+    }
+}
+
+/// WARNOTES_TRACE=1: los tiempos del arranque en stderr, para medirlo. No cambia nada más.
+static TRACE_START: OnceLock<(Instant, SystemTime)> = OnceLock::new();
+
+fn trace(label: &str) {
+    if std::env::var_os("WARNOTES_TRACE").is_some() {
+        let start = TRACE_START.get_or_init(|| (Instant::now(), SystemTime::now())).0;
+        eprintln!("[trace] {:>6.1} ms  {label}", start.elapsed().as_secs_f64() * 1000.0);
+    }
+}
+
+/// Las marcas de la UI (milisegundos desde 1970, como `performance.timeOrigin + now()`).
+#[tauri::command(async)]
+fn trace_startup(marks: Vec<(String, f64)>) {
+    if std::env::var_os("WARNOTES_TRACE").is_none() {
+        return;
+    }
+    let start = TRACE_START.get_or_init(|| (Instant::now(), SystemTime::now())).1;
+    let start_ms = start.duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64() * 1000.0);
+    for (label, at) in marks {
+        eprintln!("[trace] {:>6.1} ms  ui: {label}", at - start_ms);
     }
 }
 
@@ -103,6 +142,12 @@ struct Inner {
     persist: bool,
     /// Índice de búsqueda en memoria del workspace abierto.
     search: Option<search::SearchIndex>,
+    /// Abriendo el workspace al arrancar, en otro hilo: la ventana carga mientras tanto.
+    opening: bool,
+    /// El índice se arma en otro hilo después de abrir el workspace (no demora la ventana).
+    indexing: bool,
+    /// Cambia con cada workspace abierto o cerrado: descarta un índice que llega tarde.
+    index_gen: u64,
 }
 
 /// Guarda el escaneo nuevo y pone al día el índice de búsqueda (solo lo que cambió).
@@ -301,20 +346,74 @@ fn open_vault(app: &AppHandle, dir: &Path) -> Result<VaultInfo, String> {
     let notes = vault.scan();
     let watcher = start_watcher(app, &vault.notes_dir())?;
     let info = vault.info(notes.clone());
-    let started = std::time::Instant::now();
-    let search = search::SearchIndex::new()
-        .and_then(|mut s| s.sync(&vault, &notes).map(|_| s))
-        .map_err(|e| eprintln!("[search] {e}"))
-        .ok();
-    eprintln!("[vault] opened: {} (search index: {:?})", vault.root().display(), started.elapsed());
+    eprintln!("[vault] opened: {}", vault.root().display());
+    let root = vault.root().to_path_buf();
+    let generation = {
+        let state = app.state::<AppState>();
+        let mut inner = state.lock();
+        inner.vault = Some(vault);
+        inner.notes = notes.clone();
+        inner.search = None;
+        inner._watcher = Some(watcher);
+        inner.error = None;
+        inner.indexing = true;
+        inner.index_gen += 1;
+        inner.index_gen
+    };
+    build_search_index(app, root, notes, generation);
+    Ok(info)
+}
+
+/// El índice de búsqueda se arma en otro hilo: con miles de notas tarda medio segundo, y la lista
+/// no lo necesita. Una búsqueda que llega antes lo espera (ver `search`).
+fn build_search_index(app: &AppHandle, root: PathBuf, notes: Vec<note::NoteMeta>, generation: u64) {
+    let handle = app.clone();
+    let work = move || {
+        let started = Instant::now();
+        let built = guard(|| {
+            let vault = Vault::open(&root)?;
+            let mut index = search::SearchIndex::new().map_err(|e| e.to_string())?;
+            index.sync(&vault, &notes).map_err(|e| e.to_string())?;
+            Ok(index)
+        });
+        let state = handle.state::<AppState>();
+        let mut inner = state.lock();
+        if inner.index_gen != generation {
+            return; // Se cambió de workspace mientras tanto: este índice ya no sirve.
+        }
+        match built {
+            Ok(mut index) => {
+                // Lo que cambió mientras se armaba (una nota guardada, el watcher) se agrega ahora.
+                let Inner { vault, notes, .. } = &*inner;
+                if let Some(vault) = vault.as_ref() {
+                    if let Err(e) = index.sync(vault, notes) {
+                        eprintln!("[search] sync: {e}");
+                    }
+                }
+                inner.search = Some(index);
+                eprintln!("[search] index ready: {} notes in {:?}", inner.notes.len(), started.elapsed());
+                trace("search index ready");
+            }
+            Err(e) => eprintln!("[search] {e}"),
+        }
+        inner.indexing = false;
+        drop(inner);
+        state.changed.notify_all();
+    };
+    if let Err(e) = std::thread::Builder::new().name("search-index".into()).spawn(work) {
+        eprintln!("[search] {e}");
+        stop_indexing(app, generation);
+    }
+}
+
+fn stop_indexing(app: &AppHandle, generation: u64) {
     let state = app.state::<AppState>();
     let mut inner = state.lock();
-    inner.vault = Some(vault);
-    inner.notes = notes;
-    inner.search = search;
-    inner._watcher = Some(watcher);
-    inner.error = None;
-    Ok(info)
+    if inner.index_gen == generation {
+        inner.indexing = false;
+    }
+    drop(inner);
+    state.changed.notify_all();
 }
 
 fn close_vault(inner: &mut Inner) {
@@ -322,6 +421,8 @@ fn close_vault(inner: &mut Inner) {
     inner.notes.clear();
     inner.search = None;
     inner._watcher = None;
+    inner.indexing = false;
+    inner.index_gen += 1;
 }
 
 fn recovery_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -357,12 +458,19 @@ fn keep_recovery_copy(app: AppHandle, title: String, body: String) -> Result<Pat
     })
 }
 
-#[tauri::command]
+/// Si el workspace todavía se está abriendo (otro hilo, ver setup), espera a que termine.
+#[tauri::command(async)]
 fn get_startup(app: AppHandle, state: State<'_, AppState>) -> Startup {
-    let inner = state.lock();
+    let inner = state.wait_while(state.lock(), STARTUP_WAIT, |i| i.opening);
+    trace("startup answered");
+    let error = if inner.opening {
+        Some("WarNotes is still reading the notes folder after 2 minutes (a slow or disconnected drive?). Close WarNotes and open it again.".into())
+    } else {
+        inner.error.clone()
+    };
     Startup {
         ws: workspace_state(&inner),
-        error: inner.error.clone(),
+        error,
         dev_build: cfg!(debug_assertions),
         updates: update::channel(),
         recovered: recovered_files(&app),
@@ -438,8 +546,9 @@ fn with_vault<T>(
 #[tauri::command(async)]
 fn search(state: State<'_, AppState>, query: String, scope: search::Scope) -> Result<Vec<search::Hit>, String> {
     guard(|| {
-        let mut inner = state.lock();
-        let index = inner.search.as_mut().ok_or("search index not ready")?;
+        // Recién abierto el workspace, el índice puede estar armándose (medio segundo con miles de notas).
+        let mut inner = state.wait_while(state.lock(), SEARCH_WAIT, |i| i.search.is_none() && i.indexing);
+        let index = inner.search.as_mut().ok_or("The search index isn't ready. Try again in a moment.")?;
         index.search(&query, &scope).map_err(|e| e.to_string())
     })
 }
@@ -878,14 +987,32 @@ fn navigation_allowed(label: &str, url: &tauri::Url) -> bool {
     }
 }
 
+/// Fin de la apertura del arranque: libera a get_startup, con el error si lo hubo.
+fn finish_opening(app: &AppHandle, error: Option<String>) {
+    let state = app.state::<AppState>();
+    let mut inner = state.lock();
+    if let Some(e) = error {
+        eprintln!("[vault] {e}");
+        inner.error = Some(e);
+    }
+    inner.opening = false;
+    drop(inner);
+    state.changed.notify_all();
+}
+
 const PDF_WINDOW: &str = "pdf-export-";
 
 /// Más que el tope de la UI para guardar al cerrar (5 s, App.tsx).
 const CLOSE_WATCHDOG: Duration = Duration::from_secs(8);
 const SHOW_FALLBACK: Duration = Duration::from_secs(3);
+/// Cuánto espera la UI al abrir a que se lea la carpeta de notas (un disco lento, un montaje de red).
+const STARTUP_WAIT: Duration = Duration::from_secs(120);
+/// Cuánto espera una búsqueda al índice recién abierto el workspace.
+const SEARCH_WAIT: Duration = Duration::from_secs(30);
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    trace("run");
     // La versión de desarrollo es otra app para GNOME (otro ícono en el dock, "WarNotes Dev"):
     // el app_id de Wayland sale del nombre del programa. Ver tauri.dev.conf.json y scripts/install.sh.
     #[cfg(all(target_os = "linux", debug_assertions))]
@@ -933,6 +1060,7 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            trace("setup");
             let handle = app.handle().clone();
             install_crash_log(&handle);
             // La ventana arranca oculta (tauri.conf.json) y la muestra la UI cuando ya tiene el
@@ -955,16 +1083,24 @@ pub fn run() {
                 inner.persist = persist;
             }
             if let Some(dir) = active {
-                // Una nota rara no puede impedir que la app abra: el error se ve en la bienvenida.
-                if let Err(e) = guard(|| open_vault(&handle, &dir)) {
-                    eprintln!("[vault] {e}");
-                    handle.state::<AppState>().lock().error = Some(e);
+                // En otro hilo: la ventana carga mientras se leen las notas, y get_startup espera.
+                handle.state::<AppState>().lock().opening = true;
+                let h = handle.clone();
+                let opened = std::thread::Builder::new().name("open-workspace".into()).spawn(move || {
+                    // Una nota rara no puede impedir que la app abra: el error se ve en la bienvenida.
+                    let result = guard(|| open_vault(&h, &dir));
+                    trace("workspace open");
+                    finish_opening(&h, result.err());
+                });
+                if let Err(e) = opened {
+                    finish_opening(&handle, Some(format!("Couldn't open the workspace: {e}")));
                 }
             }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             get_startup,
+            trace_startup,
             read_note,
             open_attachment,
             set_list_order,
@@ -1134,6 +1270,32 @@ mod tests {
         assert!(!navigation_allowed("pdf-export-123", &url("https://example.com/")));
     }
 
+    /// El arranque y la búsqueda esperan a que termine de abrirse el workspace / de armarse el
+    /// índice (en otro hilo), y no se quedan colgados si eso no pasa nunca.
+    #[test]
+    fn waiting_for_the_workspace_ends_when_it_is_ready_or_on_timeout() {
+        let state = std::sync::Arc::new(AppState::default());
+        state.lock().opening = true;
+        let other = state.clone();
+        let opener = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(50));
+            other.lock().opening = false;
+            other.changed.notify_all();
+        });
+        let started = Instant::now();
+        let inner = state.wait_while(state.lock(), Duration::from_secs(10), |i| i.opening);
+        assert!(!inner.opening);
+        assert!(started.elapsed() < Duration::from_secs(5));
+        drop(inner);
+        opener.join().unwrap();
+
+        state.lock().indexing = true;
+        let started = Instant::now();
+        let inner = state.wait_while(state.lock(), Duration::from_millis(100), |i| i.search.is_none() && i.indexing);
+        assert!(inner.indexing, "nadie terminó: vuelve por el tiempo límite");
+        assert!(started.elapsed() >= Duration::from_millis(100));
+    }
+
     /// Un pánico dentro de un comando (con el lock tomado) vuelve como error, y los comandos
     /// siguientes siguen andando: antes, el Mutex envenenado dejaba muerta a toda la app.
     #[test]
@@ -1144,7 +1306,7 @@ mod tests {
             panic!("bug simulado");
         });
         assert!(r.unwrap_err().contains("WarNotes hit a bug"));
-        assert!(state.0.is_poisoned());
+        assert!(state.inner.is_poisoned());
         state.lock().error = Some("sigue andando".into());
         assert_eq!(state.lock().error.as_deref(), Some("sigue andando"));
         assert_eq!(guard(|| Ok(state.lock().notes.len())), Ok(0));

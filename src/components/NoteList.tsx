@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS as DndCSS } from "@dnd-kit/utilities";
@@ -82,6 +82,36 @@ const SORTS: { label: string; value: Sort }[] = [
 
 const same = (a: Sort, b: Sort) => a.key === b.key && (a.key === "custom" || a.dir === b.dir);
 const indent = (depth: number) => 8 + depth * 16;
+
+/** Alto de cada fila: el mismo que `.note-list li` en styles.css (con border-box). */
+const ROW_H = 30;
+/** Filas de más arriba y abajo de lo visible: al scrollear rápido no se ve el hueco. */
+const OVERSCAN = 15;
+
+/**
+ * Qué filas se ven. Solo esas se dibujan: con miles de notas, armar todas las filas demoraba
+ * segundos al abrir y en cada cambio. Se actualiza solo al pasar de una fila a otra.
+ */
+function useVisibleRows(list: HTMLUListElement | null) {
+  const [view, setView] = useState({ first: 0, count: 40 });
+  useLayoutEffect(() => {
+    if (!list) return;
+    const update = () => {
+      const first = Math.floor(list.scrollTop / ROW_H);
+      const count = Math.ceil(list.clientHeight / ROW_H) + 1;
+      setView((v) => (v.first === first && v.count === count ? v : { first, count }));
+    };
+    update();
+    const resize = new ResizeObserver(update);
+    resize.observe(list);
+    list.addEventListener("scroll", update, { passive: true });
+    return () => {
+      resize.disconnect();
+      list.removeEventListener("scroll", update);
+    };
+  }, [list]);
+  return view;
+}
 
 function ResetOrder({ onClick }: { onClick: () => void }) {
   return (
@@ -233,18 +263,56 @@ function NewFolder({ parent, onCreate, open, setOpen }: NewFolderProps) {
 
 export function NoteList(props: Props) {
   const { rows, selectedId, sort, onSort, flat, customKeys } = props;
+  const [list, setList] = useState<HTMLUListElement | null>(null);
+  const view = useVisibleRows(list);
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
 
+  // La nota elegida (con el teclado, desde la búsqueda, una nota nueva) queda a la vista. Por
+  // posición, no por el DOM: si está lejos, su fila todavía no está dibujada.
   useEffect(() => {
-    if (!selectedId) return;
-    document
-      .querySelector(`[data-note-id="${window.CSS.escape(selectedId)}"]`)
-      ?.scrollIntoView({ block: "nearest" });
-  }, [selectedId]);
+    if (!selectedId || !list) return;
+    const index = rowsRef.current.findIndex((r) => r.kind === "note" && r.note.id === selectedId);
+    if (index < 0) return;
+    const top = index * ROW_H;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (top + ROW_H > list.scrollTop + list.clientHeight) list.scrollTop = top + ROW_H - list.clientHeight;
+  }, [selectedId, list]);
 
-  // Notas contiguas de la misma carpeta = un grupo reordenable propio.
+  // Notas contiguas de la misma carpeta = un grupo reordenable propio. Se calcula una vez por lista
+  // (no en cada scroll): dónde empieza y termina el grupo de cada fila, y los ids de sus notas.
+  const groups = useMemo(() => {
+    const start = new Int32Array(rows.length);
+    const end = new Int32Array(rows.length);
+    const items = new Map<number, string[]>();
+    let i = 0;
+    while (i < rows.length) {
+      const row = rows[i];
+      if (row.kind !== "note") {
+        start[i] = i;
+        end[i] = ++i;
+        continue;
+      }
+      const first = i;
+      const ids: string[] = [];
+      while (i < rows.length && rows[i].kind === "note" && rows[i].orderKey === row.orderKey) {
+        ids.push(dragId(row.orderKey, (rows[i] as NoteRowData).note.id));
+        i++;
+      }
+      start.fill(first, first, i);
+      end.fill(i, first, i);
+      items.set(first, ids);
+    }
+    return { start, end, items };
+  }, [rows]);
+
+  const start = Math.max(0, Math.min(view.first - OVERSCAN, rows.length - view.count - OVERSCAN));
+  const end = Math.min(rows.length, view.first + view.count + OVERSCAN);
+
+  // Cada grupo lleva todas sus notas (dnd-kit ordena por posición), aunque solo se dibujen las visibles.
   const body: ReactNode[] = [];
-  let i = 0;
-  while (i < rows.length) {
+  let i = start;
+  while (i < end) {
     const row = rows[i];
     if (row.kind === "folder") {
       body.push(
@@ -261,19 +329,18 @@ export function NoteList(props: Props) {
       i++;
       continue;
     }
-    const group: NoteRowData[] = [];
-    while (i < rows.length && rows[i].kind === "note" && rows[i].orderKey === row.orderKey) {
-      group.push(rows[i] as NoteRowData);
-      i++;
-    }
+    const groupStart = groups.start[i];
+    const stop = Math.min(groups.end[i], end);
+    const shown = rows.slice(i, stop) as NoteRowData[];
+    i = stop;
     body.push(
       <SortableContext
         key={`g:${row.orderKey}`}
         id={row.orderKey}
-        items={group.map((r) => dragId(r.orderKey, r.note.id))}
+        items={groups.items.get(groupStart)!}
         strategy={verticalListSortingStrategy}
       >
-        {group.map((r) => (
+        {shown.map((r) => (
           <NoteRow
             key={dragId(r.orderKey, r.note.id)}
             row={r}
@@ -360,7 +427,14 @@ export function NoteList(props: Props) {
       ) : rows.length === 0 ? (
         <p className="empty">No notes here.</p>
       ) : (
-        <ul className="note-list">{body}</ul>
+        <ul className="note-list" ref={setList}>
+          {/* Lo que no se dibuja ocupa su lugar igual (la barra de scroll mide la lista entera).
+              Con bloques vacíos, no con padding: con padding WebKit pintaba toda la altura de la
+              lista y 10.000 notas tardaban más de 10 s en aparecer (0,7 s así). */}
+          <li className="list-spacer" aria-hidden style={{ height: start * ROW_H }} />
+          {body}
+          <li className="list-spacer" aria-hidden style={{ height: (rows.length - end) * ROW_H }} />
+        </ul>
       )}
     </section>
   );

@@ -11,6 +11,7 @@ use serde::Serialize;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
+use rayon::prelude::*;
 use std::time::Instant;
 use walkdir::WalkDir;
 
@@ -139,16 +140,22 @@ impl Vault {
     pub fn scan(&self) -> Vec<NoteMeta> {
         let started = Instant::now();
         let notes_dir = self.notes_dir();
-        let notes: Vec<NoteMeta> = WalkDir::new(&notes_dir)
+        let paths: Vec<PathBuf> = WalkDir::new(&notes_dir)
             .follow_links(false)
             .into_iter()
             .filter_entry(|e| e.depth() == 0 || !is_hidden(e.file_name()))
             .filter_map(Result::ok)
             .filter(|e| e.file_type().is_file() && Self::is_note_path(e.path()))
-            .filter_map(|e| match note::parse(e.path(), &notes_dir) {
+            .map(walkdir::DirEntry::into_path)
+            .collect();
+        // En paralelo: leer y parsear miles de archivos es lo que más tarda al abrir. El orden del
+        // resultado es el del recorrido (collect lo respeta), así dos escaneos iguales comparan iguales.
+        let notes: Vec<NoteMeta> = paths
+            .par_iter()
+            .filter_map(|path| match note::parse(path, &notes_dir) {
                 Ok(n) => Some(n),
                 Err(err) => {
-                    eprintln!("[vault] can't read {}: {err}", e.path().display());
+                    eprintln!("[vault] can't read {}: {err}", path.display());
                     None
                 }
             })
@@ -454,6 +461,26 @@ mod tests {
         assert_eq!(after.modified, n.modified);
         let text = fs::read_to_string(&path).unwrap();
         assert_eq!(note::split_front_matter(&text).1, note::split_front_matter(&before).1);
+        fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    /// La lectura en paralelo devuelve siempre el mismo orden (el del recorrido): si no, dos
+    /// escaneos del mismo disco comparaban distinto y la UI se actualizaba sin motivo.
+    #[test]
+    fn parallel_scan_is_complete_and_stable() {
+        let (tmp, vault) = temp_vault("parallel-scan");
+        for i in 0..300 {
+            let dir = vault.notes_dir().join(format!("sub{}", i % 7));
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join(format!("n{i:03}.md")), format!("---\ntitle: N {i}\ntags: [T{}]\n---\n\n# N {i}\n", i % 5)).unwrap();
+        }
+        let first = vault.scan();
+        let ids: std::collections::HashSet<&str> = first.iter().map(|n| n.id.as_str()).collect();
+        assert_eq!(ids.len(), first.len(), "ninguna nota repetida");
+        assert!((0..300).all(|i| ids.contains(format!("sub{}/n{i:03}.md", i % 7).as_str())));
+        for _ in 0..5 {
+            assert!(vault.scan() == first);
+        }
         fs::remove_dir_all(&tmp).unwrap();
     }
 

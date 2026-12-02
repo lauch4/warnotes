@@ -64,6 +64,7 @@ import {
 import { flattenTree, folderKey, foldersToReveal, notesByTag, type ListRow } from "./lib/tree";
 import { THEMES, type NoteMeta, type SearchHit, type Selection, type Sort, type Startup, type ThemeChoice, type UpdateInfo, type VaultInfo, type Workspace, type WorkspaceState } from "./lib/types";
 import { usePersisted } from "./lib/usePersisted";
+import { mark, sendTrace } from "./lib/trace";
 
 const CUSTOM: Sort = { key: "custom", dir: "asc" };
 
@@ -282,9 +283,11 @@ export default function App() {
     .join(" + ");
 
   useEffect(() => {
+    mark("first render");
     api
       .startup()
       .then((s) => {
+        mark("startup received");
         firstRun.current = !s.vault && s.workspaces.length === 0;
         setStartup(s);
         shownDir.current = s.vault?.dataDir ?? null;
@@ -313,7 +316,21 @@ export default function App() {
   // Si no llegara a pasar (un error al arrancar), el backend la muestra igual a los 3 s.
   const ready = startup !== null || error !== null;
   useEffect(() => {
-    if (ready) getCurrentWindow().show().catch(() => {});
+    if (!ready) return;
+    mark("show requested");
+    getCurrentWindow()
+      .show()
+      .catch(() => {})
+      .finally(() => {
+        mark("window shown");
+        // Después del primer cuadro dibujado con las notas: lo que el usuario ve como "abrió".
+        requestAnimationFrame(() =>
+          setTimeout(() => {
+            mark("painted");
+            sendTrace();
+          }),
+        );
+      });
   }, [ready]);
 
   useEffect(() => {

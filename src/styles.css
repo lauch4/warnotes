@@ -1098,6 +1098,8 @@ body.resizing * {
   margin: 0;
   padding: 0;
   overflow-y: auto;
+  /* Solo se dibujan las filas visibles (NoteList.tsx): el scroll no se tiene que "acomodar" solo. */
+  overflow-anchor: none;
   flex: 1;
 }
 
@@ -1105,6 +1107,7 @@ body.resizing * {
   display: flex;
   align-items: center;
   gap: 6px;
+  /* = ROW_H en NoteList.tsx: las filas no visibles se calculan con este alto. */
   height: 30px;
   padding-right: 10px;
   border-bottom: 1px solid var(--separator);
@@ -1114,6 +1117,13 @@ body.resizing * {
 
 .note-list li:hover {
   background: var(--hover-bg);
+}
+
+/* Lugar de las filas que no se dibujan (NoteList.tsx): sin borde, sin hover. */
+.note-list li.list-spacer {
+  border: 0;
+  padding: 0;
+  background: none;
 }
 
 .note-list li.selected {

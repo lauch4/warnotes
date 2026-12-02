@@ -6,6 +6,16 @@ All notable changes to WarNotes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- WarNotes opens much faster with many notes. Time until your notes are on screen, in our tests:
+  2,000 notes 0.75 s (was 1.5 s), 10,000 notes 0.9 s (was 12 s). With a few dozen notes it was
+  already under a second and stays there.
+- The note list only draws the rows you can see, so scrolling, selecting and saving stay fast
+  with thousands of notes.
+- Notes are read in parallel when a workspace opens, and the search index is built in the
+  background. A search typed right away waits for it instead of failing.
+
 ## [1.3.0] - 2026-11-30
 
 ### Added

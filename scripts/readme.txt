@@ -10,5 +10,7 @@ Pruebas end-to-end (WebDriver), con npm run dev corriendo:
   node scripts/wd.mjs start | shot nombre | stop
   scripts/screenshots.sh                # capturas y GIF del README (docs/screenshots)
 
+Tiempos del arranque (stderr): WARNOTES_TRACE=1 <binario>   (lectura, índice, UI, ventana, "painted")
+
 Ojo: la app de prueba usa el identifier de dev: comparte localStorage con WarNotes Dev
 (screenshots.sh lo restaura). En GNOME Wayland, xdotool/import no ven la ventana.
