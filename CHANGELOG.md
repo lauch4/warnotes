@@ -6,6 +6,20 @@ All notable changes to WarNotes are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-04
+
+### Added
+
+- **Ctrl+Shift+B** in the editor inserts a ```` ```bash ```` code block with the cursor inside. On a
+  line with text it goes below; with lines selected, it wraps them. Listed in F1.
+
+### Fixed
+
+- On keyboards where ` is a dead key (Latin American, Spanish and others, on Linux), it now types
+  at once, like any other key. Before, it stayed underlined waiting for the next key, so ```` ``` ````
+  took extra presses and the key after it could be swallowed. The other dead keys still work
+  (´ + a gives á); only composing à with ` no longer does.
+
 ## [1.4.0] - 2026-12-02
 
 ### Changed
