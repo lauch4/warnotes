@@ -1010,8 +1010,49 @@ const STARTUP_WAIT: Duration = Duration::from_secs(120);
 /// Cuánto espera una búsqueda al índice recién abierto el workspace.
 const SEARCH_WAIT: Duration = Duration::from_secs(30);
 
+/// En el teclado latinoamericano (y en otros) ` es una tecla muerta (AltGr+}): queda subrayada
+/// esperando la tecla siguiente, que la confirma o se la come. Escribir ``` costaba toques de más.
+/// En un editor de Markdown ``` va todo el tiempo: acá ` sale al instante, como cualquier tecla.
+/// Las otras teclas muertas no cambian (´ + a sigue dando á). Se pierde componer à con `.
+/// Necesita ver la tecla antes que el método de entrada: ver `keys_through_app`.
+#[cfg(target_os = "linux")]
+fn instant_backtick(webview: &webkit2gtk::WebView) {
+    use gtk::gdk::keys::constants as key;
+    use gtk::glib::translate::ToGlibPtr;
+    use gtk::prelude::*;
+    webview.connect_key_press_event(|_, event| {
+        if event.keyval() == key::dead_grave {
+            let raw: *const gtk::gdk::ffi::GdkEventKey = event.to_glib_none().0;
+            // SAFETY: el evento vive mientras dura la señal. Este handler corre antes que el de
+            // WebKit (key-press-event es RUN_LAST), que le pasa la tecla al método de entrada
+            // ya como un ` común.
+            unsafe { (*raw.cast_mut()).keyval = *key::grave };
+        }
+        gtk::glib::Propagation::Proceed
+    });
+}
+
+/// En GNOME con Wayland las teclas muertas las compone el escritorio (IBus) antes de mandarlas:
+/// la app recibe la tilde ya armada y nunca ve la tecla. Con el módulo de IBus de GTK (el mismo
+/// IBus y la misma distribución de teclado, como en las apps X11) y sin su "key snooper" (que
+/// también se adelanta), la tecla pasa primero por la app. Solo si el escritorio usa IBus y nadie
+/// eligió otro módulo a mano.
+#[cfg(target_os = "linux")]
+fn keys_through_app() {
+    let ibus = std::env::var("XMODIFIERS").is_ok_and(|v| v.contains("@im=ibus"));
+    if ibus && std::env::var_os("GTK_IM_MODULE").is_none() {
+        // SAFETY: es lo primero que corre, antes de GTK y de cualquier otro hilo.
+        unsafe {
+            std::env::set_var("GTK_IM_MODULE", "ibus");
+            std::env::set_var("IBUS_DISABLE_SNOOPER", "1");
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    keys_through_app();
     trace("run");
     // La versión de desarrollo es otra app para GNOME (otro ícono en el dock, "WarNotes Dev"):
     // el app_id de Wayland sale del nombre del programa. Ver tauri.dev.conf.json y scripts/install.sh.
@@ -1063,6 +1104,10 @@ pub fn run() {
             trace("setup");
             let handle = app.handle().clone();
             install_crash_log(&handle);
+            #[cfg(target_os = "linux")]
+            if let Some(w) = handle.get_webview_window("main") {
+                let _ = w.with_webview(|pw| instant_backtick(&pw.inner()));
+            }
             // La ventana arranca oculta (tauri.conf.json) y la muestra la UI cuando ya tiene el
             // tema puesto: sin el destello blanco de WebKit. Si la UI no llegara a hacerlo (un
             // error al arrancar), se muestra igual a los SHOW_FALLBACK.

@@ -65,6 +65,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
       ["Shift+Alt+↑ / ↓", "Copy the line up or down"],
       ["Tab / Shift+Tab", "Indent / outdent"],
       ["Ctrl+Enter", "New line below"],
+      ["Ctrl+Shift+B", "Insert a ```bash code block (wraps the selected lines)"],
     ],
   },
 ];

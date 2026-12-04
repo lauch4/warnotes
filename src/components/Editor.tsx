@@ -68,6 +68,40 @@ const theme = EditorView.theme({
   ".cm-panels": { backgroundColor: "var(--menu-bg)", color: "var(--text)" },
 });
 
+/**
+ * Ctrl+Shift+B: un bloque ```bash con el cursor adentro. En una línea vacía lo pone ahí; en una con
+ * texto, abajo. Con texto seleccionado, envuelve esas líneas. Respeta la sangría de la línea.
+ */
+function insertBashBlock(view: EditorView): boolean {
+  const { state } = view;
+  const sel = state.selection.main;
+  const first = state.doc.lineAt(sel.from);
+  const indent = first.text.match(/^\s*/)![0];
+  const open = `${indent}\`\`\`bash\n`;
+  const close = `\n${indent}\`\`\``;
+  let from: number, to: number, insert: string, cursor: number;
+  if (!sel.empty) {
+    // Una selección de líneas enteras suele terminar al principio de la línea siguiente: esa no va.
+    const end = sel.to > sel.from && state.doc.lineAt(sel.to).from === sel.to ? sel.to - 1 : sel.to;
+    from = first.from;
+    to = state.doc.lineAt(end).to;
+    const body = state.sliceDoc(from, to);
+    insert = open + body + close;
+    cursor = from + open.length + body.length;
+  } else if (first.text.trim() === "") {
+    from = first.from;
+    to = first.to;
+    insert = open + indent + close;
+    cursor = from + open.length + indent.length;
+  } else {
+    from = to = first.to;
+    insert = `\n${open}${indent}${close}`;
+    cursor = from + 1 + open.length + indent.length;
+  }
+  view.dispatch({ changes: { from, to, insert }, selection: { anchor: cursor }, scrollIntoView: true, userEvent: "input" });
+  return true;
+}
+
 /** Editor markdown (CodeMirror 6): funciona igual con mouse, teclado y pantallas táctiles. */
 export function Editor({ initial, onChange, autoFocus, selectTitle, onReady, onPasteFiles }: Props) {
   const host = useRef<HTMLDivElement>(null);
@@ -91,7 +125,13 @@ export function Editor({ initial, onChange, autoFocus, selectTitle, onReady, onP
           EditorView.lineWrapping,
           markdown({ base: markdownLanguage, codeLanguages: languages, extensions: [structureMarks] }),
           syntaxHighlighting(highlight),
-          keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
+          keymap.of([
+            { key: "Mod-Shift-b", run: insertBashBlock },
+            ...defaultKeymap,
+            ...historyKeymap,
+            ...searchKeymap,
+            indentWithTab,
+          ]),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) onChangeRef.current(u.state.doc.toString());
           }),
