@@ -6,6 +6,8 @@ All notable changes to WarNotes are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-14
+
 ### Added
 
 - **Rename and delete folders** from their right-click menu. Renaming rewrites the folder on every
@@ -199,7 +201,9 @@ First version: everything below is new.
 - Narrow windows: panes shrink, then hide.
 - A five-step getting-started tour on first launch (Help → Getting Started shows it again).
 
-[Unreleased]: https://github.com/lauch4/warnotes/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/lauch4/warnotes/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/lauch4/warnotes/compare/v1.5.0...v1.6.0
+[1.5.0]: https://github.com/lauch4/warnotes/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/lauch4/warnotes/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/lauch4/warnotes/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/lauch4/warnotes/compare/v1.2.0...v1.2.1
