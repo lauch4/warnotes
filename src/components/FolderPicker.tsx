@@ -141,7 +141,7 @@ export function FolderPicker({ tree, selected, onToggle, onCreate, onOpen, pickL
         </button>
       )}
       <div className="pick-hint">
-        {pickLabel ? "Use / for subfolders · Enter to choose" : "Use / for subfolders · Enter to add · a note can live in many folders"}
+        {pickLabel ? "Use / for subfolders, Enter to choose." : "Use / for subfolders, Enter to add. A note can live in many folders."}
       </div>
     </div>
   );

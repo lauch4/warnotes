@@ -6,6 +6,11 @@ All notable changes to WarNotes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Interface text reads as plain sentences instead of pieces joined by `·`: the sort menu, tooltips,
+  messages and Preferences. The selection panel lists one shortcut per line.
+
 ## [1.6.0] - 2026-12-14
 
 ### Added

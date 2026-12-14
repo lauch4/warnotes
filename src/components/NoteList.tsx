@@ -74,12 +74,12 @@ interface Props {
 }
 
 const SORTS: { label: string; value: Sort }[] = [
-  { label: "Date created · newest first", value: { key: "created", dir: "desc" } },
-  { label: "Date created · oldest first", value: { key: "created", dir: "asc" } },
-  { label: "Date modified · newest first", value: { key: "modified", dir: "desc" } },
-  { label: "Date modified · oldest first", value: { key: "modified", dir: "asc" } },
-  { label: "Title · A → Z", value: { key: "title", dir: "asc" } },
-  { label: "Title · Z → A", value: { key: "title", dir: "desc" } },
+  { label: "Date created, newest first", value: { key: "created", dir: "desc" } },
+  { label: "Date created, oldest first", value: { key: "created", dir: "asc" } },
+  { label: "Date modified, newest first", value: { key: "modified", dir: "desc" } },
+  { label: "Date modified, oldest first", value: { key: "modified", dir: "asc" } },
+  { label: "Title, A to Z", value: { key: "title", dir: "asc" } },
+  { label: "Title, Z to A", value: { key: "title", dir: "desc" } },
 ];
 
 const same = (a: Sort, b: Sort) => a.key === b.key && (a.key === "custom" || a.dir === b.dir);
@@ -149,8 +149,9 @@ function NoteRow({ row, selected, inMulti, flash, onSelect, onMenu }: NoteRowPro
     .join(" ");
   const tooltip = [
     note.title,
-    note.tags.length ? `In: ${note.tags.map((t) => t.split("/").join(" › ")).join("  ·  ")}` : "Not in any folder",
-    `Created ${formatDate(note.created)} · Modified ${formatDate(note.modified)}`,
+    note.tags.length ? `In: ${note.tags.map((t) => t.split("/").join(" › ")).join(", ")}` : "Not in any folder",
+    `Created ${formatDate(note.created)}`,
+    `Modified ${formatDate(note.modified)}`,
   ].join("\n");
   return (
     <li

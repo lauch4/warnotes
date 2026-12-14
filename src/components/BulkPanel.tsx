@@ -137,10 +137,13 @@ export function BulkPanel({ notes, view, viewLabel, tree, onFolders, onCreateFol
           ))}
           {notes.length > SHOWN && <li className="muted">and {notes.length - SHOWN} more</li>}
         </ul>
-        <p className="bulk-hint">
-          Ctrl+click adds or removes a note · Shift+click selects a range · Ctrl+A selects all · Esc clears ·
-          Ctrl+Z undoes the last action
-        </p>
+        <ul className="bulk-hint">
+          <li>Ctrl+click adds or removes a note</li>
+          <li>Shift+click selects a range</li>
+          <li>Ctrl+A selects all</li>
+          <li>Esc clears the selection</li>
+          <li>Ctrl+Z undoes the last action</li>
+        </ul>
       </div>
     </article>
   );

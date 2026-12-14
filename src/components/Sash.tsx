@@ -38,7 +38,7 @@ export function Sash({ x, onMove, onReset }: Props) {
       onDoubleClick={onReset}
       role="separator"
       aria-orientation="vertical"
-      title="Drag to resize · double-click to reset"
+      title="Drag to resize. Double-click to reset."
     />
   );
 }

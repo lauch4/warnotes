@@ -868,7 +868,7 @@ export default function App() {
     const what = merged ? `Merged ${prettyPath(from)} into ${prettyPath(to)}` : `Renamed ${prettyPath(from)} to ${prettyPath(to)}`;
     setNotice(null);
     setUndo({
-      text: what + (plan.apply.length > 0 ? ` · ${plural(plan.apply.length, "note")}` : "") + skippedNote(plan.skipped),
+      text: what + (plan.apply.length > 0 ? ` (${plural(plan.apply.length, "note")})` : "") + skippedNote(plan.skipped),
       dir,
       run: async () => {
         setUndo(null);
@@ -918,7 +918,7 @@ export default function App() {
     setTreeExpanded((prev) => prev.filter((p) => !inSubtree(p, path)));
     setNotice(null);
     setUndo({
-      text: `Deleted folder ${prettyPath(path)}` + (live.length > 0 ? ` · ${plural(live.length, "note")} kept in All Notes` : "") + skippedNote(plan.skipped),
+      text: `Deleted folder ${prettyPath(path)}` + (live.length > 0 ? ` (${plural(live.length, "note")} kept in All Notes)` : "") + skippedNote(plan.skipped),
       dir,
       run: async () => {
         setUndo(null);
@@ -1773,7 +1773,7 @@ export default function App() {
           viewLabel={viewLabel}
           onChoose={(mode, remember) => {
             if (remember) setPrefs({ ...prefs, dropAction: mode });
-            changeFolders(pendingDrop.ids, pendingDrop.target, mode, remember ? " · from now on without asking (Preferences)" : "");
+            changeFolders(pendingDrop.ids, pendingDrop.target, mode, remember ? ". It won't ask again: change that in Preferences" : "");
             setPendingDrop(null);
           }}
           onCancel={() => setPendingDrop(null)}

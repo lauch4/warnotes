@@ -189,11 +189,11 @@ export function deleteOrder(lists: Record<string, ListOrder>, path: string): { a
   };
 }
 
-/** " · skipped “YAML roto” (broken front matter)" para el aviso. */
+/** ". Skipped “YAML roto”: broken front matter…" para el aviso. */
 export function skippedNote(skipped: string[]): string {
   if (skipped.length === 0) return "";
   const who = skipped.length === 1 ? `“${skipped[0]}”` : plural(skipped.length, "note");
-  return ` · skipped ${who}: broken front matter, fix it first`;
+  return `. Skipped ${who}: broken front matter, fix it first`;
 }
 
 /** Aplica el plan en memoria (UI optimista mientras escribe el backend). */

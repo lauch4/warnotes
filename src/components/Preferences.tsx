@@ -197,7 +197,7 @@ export function Preferences(props: Props) {
       <div className="modal prefs" role="dialog" aria-label="Preferences">
         <header className="modal-head">
           <strong>Preferences</strong>
-          <span className="muted">Saved on this computer · changes apply right away</span>
+          <span className="muted">Saved on this computer. Changes apply right away.</span>
           <button className="tb" title="Close (Esc)" onClick={onClose}>
             <X size={16} />
           </button>
