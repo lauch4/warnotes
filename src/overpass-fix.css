@@ -1,0 +1,36 @@
+/* Overpass marca nueve signos sueltos como acentos combinables (clase 3 en su tabla GDEF):
+   el motor de texto los dibuja con ancho cero y "a · b" se ve "a ·b". Pasa con `, ¨, ¯, ´, ·, ¸,
+   ˆ, ˚ y ˜. Esos nueve los pone Atkinson Hyperlegible Next, que ya viene empaquetada. Va después
+   de las @font-face de Overpass: con rangos que se pisan, gana la última declarada. */
+@font-face {
+  font-family: "Overpass";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../node_modules/@fontsource/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0060, U+00A8, U+00AF, U+00B4, U+00B7, U+00B8, U+02C6, U+02DA, U+02DC;
+}
+@font-face {
+  font-family: "Overpass";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../node_modules/@fontsource/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-400-italic.woff2") format("woff2");
+  unicode-range: U+0060, U+00A8, U+00AF, U+00B4, U+00B7, U+00B8, U+02C6, U+02DA, U+02DC;
+}
+@font-face {
+  font-family: "Overpass";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("../node_modules/@fontsource/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-600-normal.woff2") format("woff2");
+  unicode-range: U+0060, U+00A8, U+00AF, U+00B4, U+00B7, U+00B8, U+02C6, U+02DA, U+02DC;
+}
+@font-face {
+  font-family: "Overpass";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../node_modules/@fontsource/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-700-normal.woff2") format("woff2");
+  unicode-range: U+0060, U+00A8, U+00AF, U+00B4, U+00B7, U+00B8, U+02C6, U+02DA, U+02DC;
+}

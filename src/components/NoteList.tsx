@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS as DndCSS } from "@dnd-kit/utilities";
@@ -30,6 +30,8 @@ interface Props {
   /** Vista árbol (carpetas desplegables) o lista plana. */
   tree: boolean;
   selectedId: string | null;
+  /** Cambia cada vez que se elige una vista en el sidebar: la lista vuelve arriba de todo. */
+  toTop: number;
   /** Selección múltiple (Ctrl/Shift+click, Ctrl+A). */
   multi: Set<string>;
   flashId: string | null;
@@ -59,7 +61,7 @@ interface Props {
   /** El popover de carpeta nueva lo abre también el menú File → New Folder. */
   newFolderOpen: boolean;
   onNewFolderOpen: (open: boolean) => void;
-  onNewFolder: (name: string) => Promise<boolean>;
+  onNewFolder: (name: string, inside: boolean) => Promise<boolean>;
   query: string;
   onQuery: (q: string) => void;
   /** ↑/↓ recorren resultados, Escape limpia. */
@@ -208,20 +210,25 @@ function FolderRow({ row, custom, selected, onToggle, onResetOrder, onMenu }: Fo
 }
 
 interface NewFolderProps {
-  /** Dónde se crea ("Linux › Storage"); null = arriba de todo. */
+  /** Donde estás parado ("Linux/Storage"); null = no hay (All Notes, Favorites, Trash). */
   parent: string | null;
-  onCreate: (name: string) => Promise<boolean>;
+  /** inside: dentro de `parent`; si no, arriba de todo. */
+  onCreate: (name: string, inside: boolean) => Promise<boolean>;
   open: boolean;
   setOpen: (open: boolean) => void;
 }
 
-/** Botón "carpeta nueva": la crea dentro de la carpeta que estás viendo (vacía hasta que muevas notas). */
+/**
+ * Carpeta nueva (vacía hasta que muevas notas). Enter la crea arriba de todo, que es lo más
+ * común: uno anda por cualquier nota y "donde estás parado" suele ser casualidad. Ctrl+Enter,
+ * dentro de la carpeta donde estás parado. Ctrl+Shift+N la abre desde cualquier lado.
+ */
 function NewFolder({ parent, onCreate, open, setOpen }: NewFolderProps) {
   const [name, setName] = useState("");
-  const where = parent ? parent.split("/").join(" › ") : "the top level";
-  const submit = async () => {
+  const here = parent ? parent.split("/").join(" › ") : null;
+  const submit = async (inside: boolean) => {
     if (!name.trim()) return;
-    if (await onCreate(name)) {
+    if (await onCreate(name, inside && !!parent)) {
       setName("");
       setOpen(false);
     }
@@ -235,10 +242,10 @@ function NewFolder({ parent, onCreate, open, setOpen }: NewFolderProps) {
       }}
       align="right"
       trigger={<FolderPlus size={16} />}
-      title={`New folder in ${where}`}
+      title="New folder (Ctrl+Shift+N)"
     >
       <div className="new-folder">
-        <div className="menu-header">New folder in {where}</div>
+        <div className="menu-header">New folder</div>
         <input
           autoFocus
           value={name}
@@ -248,13 +255,20 @@ function NewFolder({ parent, onCreate, open, setOpen }: NewFolderProps) {
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
-              void submit();
+              void submit(e.ctrlKey);
             }
           }}
         />
-        <button className="primary" disabled={!name.trim()} onClick={() => void submit()}>
-          Create
+        <button className="primary new-folder-go" disabled={!name.trim()} onClick={() => void submit(false)}>
+          <span className="new-folder-where">At the top level</span>
+          <kbd className="menu-keys">Enter</kbd>
         </button>
+        {here && (
+          <button className="primary new-folder-go" disabled={!name.trim()} onClick={() => void submit(true)} title={`Inside ${here}`}>
+            <span className="new-folder-where">Inside {here}</span>
+            <kbd className="menu-keys">Ctrl+Enter</kbd>
+          </button>
+        )}
         <p className="pick-hint">Then select notes and drag them onto it.</p>
       </div>
     </Popover>
@@ -262,22 +276,31 @@ function NewFolder({ parent, onCreate, open, setOpen }: NewFolderProps) {
 }
 
 export function NoteList(props: Props) {
-  const { rows, selectedId, sort, onSort, flat, customKeys } = props;
+  const { rows, selectedId, toTop, sort, onSort, flat, customKeys } = props;
   const [list, setList] = useState<HTMLUListElement | null>(null);
   const view = useVisibleRows(list);
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
+  const shownTop = useRef(toTop);
 
-  // La nota elegida (con el teclado, desde la búsqueda, una nota nueva) queda a la vista. Por
-  // posición, no por el DOM: si está lejos, su fila todavía no está dibujada.
-  useEffect(() => {
-    if (!selectedId || !list) return;
+  // Elegir una vista en el sidebar lleva la lista arriba de todo, aunque la nota abierta quede más
+  // abajo (antes heredaba el scroll de la vista anterior o saltaba hasta la nota abierta).
+  // En los demás casos, la nota elegida (con el teclado, desde la búsqueda, una nota nueva) queda a
+  // la vista. Por posición, no por el DOM: si está lejos, su fila todavía no está dibujada.
+  useLayoutEffect(() => {
+    if (!list) return;
+    if (shownTop.current !== toTop) {
+      shownTop.current = toTop;
+      list.scrollTop = 0;
+      return;
+    }
+    if (!selectedId) return;
     const index = rowsRef.current.findIndex((r) => r.kind === "note" && r.note.id === selectedId);
     if (index < 0) return;
     const top = index * ROW_H;
     if (top < list.scrollTop) list.scrollTop = top;
     else if (top + ROW_H > list.scrollTop + list.clientHeight) list.scrollTop = top + ROW_H - list.clientHeight;
-  }, [selectedId, list]);
+  }, [selectedId, list, toTop]);
 
   // Notas contiguas de la misma carpeta = un grupo reordenable propio. Se calcula una vez por lista
   // (no en cada scroll): dónde empieza y termina el grupo de cada fila, y los ids de sus notas.

@@ -65,8 +65,8 @@
 /* ---------- WarNotes (por defecto): sala de operaciones a las 3 AM ---------- */
 :root[data-theme="warnotes"] {
   color-scheme: dark;
-  --font-ui: "IBM Plex Sans", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+  --font-ui: "Overpass", system-ui, sans-serif;
+  --font-mono: "Red Hat Mono", "DejaVu Sans Mono", ui-monospace, monospace;
   --font-size: 13px;
   --radius: 2px;
 
@@ -132,19 +132,6 @@
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
-:root:is([data-theme="warnotes"], [data-theme="war"], [data-theme="cia"], [data-theme="kgb"]) .btn-label,
-:root:is([data-theme="warnotes"], [data-theme="war"], [data-theme="cia"], [data-theme="kgb"]) .save-state,
-:root:is([data-theme="warnotes"], [data-theme="war"], [data-theme="cia"], [data-theme="kgb"]) .ws-name,
-:root:is([data-theme="warnotes"], [data-theme="war"], [data-theme="cia"], [data-theme="kgb"]) .menu-header,
-:root:is([data-theme="warnotes"], [data-theme="war"], [data-theme="cia"], [data-theme="kgb"]) .results-head,
-:root:is([data-theme="warnotes"], [data-theme="war"], [data-theme="cia"], [data-theme="kgb"]) .menubar-trigger,
-:root:is([data-theme="warnotes"], [data-theme="war"], [data-theme="cia"], [data-theme="kgb"]) .folder-label {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
 :root:is([data-theme="warnotes"], [data-theme="war"], [data-theme="cia"], [data-theme="kgb"]) .markdown pre {
   border-left: 3px solid var(--accent);
 }
@@ -158,17 +145,11 @@
   box-shadow: inset 0 -2px 0 var(--accent);
 }
 
-:root:is([data-theme="warnotes"], [data-theme="war"], [data-theme="cia"], [data-theme="kgb"]) .search-box input::placeholder {
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  letter-spacing: 0.04em;
-}
-
 /* ---------- War: camuflaje desértico. Arena y caqui, verde oliva, código en verde oscuro. ---------- */
 :root[data-theme="war"] {
   color-scheme: light;
-  --font-ui: "IBM Plex Sans", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+  --font-ui: "Overpass", system-ui, sans-serif;
+  --font-mono: "Red Hat Mono", "DejaVu Sans Mono", ui-monospace, monospace;
   --font-size: 13px;
   --radius: 2px;
 
@@ -242,6 +223,23 @@
   border-left-color: #9a6a17;
 }
 
+/* El bloque es oscuro sobre la arena: el botón de copiar toma los tonos del bloque. */
+:root[data-theme="war"] .markdown .code-copy {
+  color: #939072;
+  border-color: #3a4230;
+}
+
+:root[data-theme="war"] .markdown .code-copy:hover,
+:root[data-theme="war"] .markdown .code-copy:focus-visible {
+  color: #e2d6b5;
+  border-color: #939072;
+}
+
+:root[data-theme="war"] .markdown .code-copy.copied {
+  color: #c9a45a;
+  border-color: #c9a45a;
+}
+
 :root[data-theme="war"] .row.selected,
 :root[data-theme="war"] .note-list li.selected,
 :root[data-theme="war"] .result-row.selected,
@@ -252,8 +250,8 @@
 /* ---------- CIA: azul marino, pergamino y dorado del sello. Rojo solo para pines y alertas ---------- */
 :root[data-theme="cia"] {
   color-scheme: dark;
-  --font-ui: "IBM Plex Sans", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+  --font-ui: "Overpass", system-ui, sans-serif;
+  --font-mono: "Red Hat Mono", "DejaVu Sans Mono", ui-monospace, monospace;
   --font-size: 13px;
   --radius: 2px;
 
@@ -308,8 +306,8 @@
 /* ---------- KGB: negro y rojo caramelo oscuro, latón para los links ---------- */
 :root[data-theme="kgb"] {
   color-scheme: dark;
-  --font-ui: "IBM Plex Sans", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+  --font-ui: "Overpass", system-ui, sans-serif;
+  --font-mono: "Red Hat Mono", "DejaVu Sans Mono", ui-monospace, monospace;
   --font-size: 13px;
   --radius: 2px;
 
@@ -413,8 +411,8 @@
 /* ---------- Sepia: papel cálido y tinta marrón, como un e-reader. Todo en sepia, código incluido ---------- */
 :root[data-theme="sepia"] {
   color-scheme: light;
-  --font-ui: "IBM Plex Sans", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+  --font-ui: "Overpass", system-ui, sans-serif;
+  --font-mono: "Red Hat Mono", "DejaVu Sans Mono", ui-monospace, monospace;
   --font-size: 13px;
   --radius: 3px;
 
@@ -1024,7 +1022,6 @@ body.resizing * {
 .badge-dev {
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.05em;
   padding: 2px 5px;
   border-radius: 2px;
   background: var(--warn);
@@ -1587,6 +1584,56 @@ body.resizing * {
   padding: 0;
 }
 
+/* Copiar un bloque de código: arriba a la derecha, siempre a la vista (también con Tab). */
+.markdown .code-block {
+  position: relative;
+}
+
+.markdown .code-block pre {
+  padding-right: 44px;
+}
+
+.markdown .code-copy {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--code-bg);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.markdown .code-copy:hover,
+.markdown .code-copy:focus-visible {
+  color: var(--text);
+  border-color: var(--text-muted);
+}
+
+.markdown .code-copy svg {
+  width: 15px;
+  height: 15px;
+}
+
+.markdown .code-copy .ic-done,
+.markdown .code-copy.copied .ic-copy {
+  display: none;
+}
+
+.markdown .code-copy.copied .ic-done {
+  display: block;
+}
+
+.markdown .code-copy.copied {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
 .markdown blockquote {
   margin: 0;
   padding: 0 14px;
@@ -2136,9 +2183,8 @@ body.resizing * {
   background: var(--toolbar-bg);
   border-top: 1px solid var(--toolbar-border);
   color: var(--text-muted);
-  font: 10.5px / 1 var(--font-mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font: 11.5px / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
 }
 
 .sb-item {
@@ -2168,9 +2214,7 @@ body.resizing * {
   background: var(--accent-soft);
   border: 2px dashed var(--accent);
   color: var(--text);
-  font: 600 13px var(--font-mono);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font: 600 15px var(--font-ui);
   pointer-events: none;
 }
 
@@ -2232,7 +2276,8 @@ body.resizing * {
   display: flex;
   gap: 4px;
   pointer-events: auto;
-  font: 11px var(--font-mono);
+  font: 12px var(--font-ui);
+  font-variant-numeric: tabular-nums;
 }
 
 .img-size span,
@@ -2269,7 +2314,8 @@ body.resizing-image * {
 }
 
 .btn-count {
-  font: 11px var(--font-mono);
+  font: 11.5px var(--font-ui);
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
 
@@ -2326,7 +2372,8 @@ body.resizing-image * {
 .ts-value {
   min-width: 52px;
   text-align: center;
-  font: 12px var(--font-mono);
+  font: 12.5px var(--font-ui);
+  font-variant-numeric: tabular-nums;
 }
 
 .ts-hint {
@@ -2356,9 +2403,7 @@ body.resizing-image * {
   border-radius: 2px;
   background: var(--menu-bg);
   color: var(--text);
-  font: 11px var(--font-mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font: 12px var(--font-ui);
   cursor: pointer;
   box-shadow: var(--menu-shadow);
 }
@@ -2600,6 +2645,28 @@ body:has(.drag-badge) * {
 
 .new-folder input {
   width: 100%;
+}
+
+/* Los dos destinos de una carpeta nueva: el texto a la izquierda, la tecla a la derecha. */
+.new-folder-go {
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.new-folder-go:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.new-folder-where {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.new-folder-go .menu-keys {
+  margin-left: 0;
+  flex: none;
 }
 
 .undo-toast {
@@ -3072,9 +3139,7 @@ body:has(.drag-badge) * {
 .quick-head {
   padding: 8px 12px 2px;
   color: var(--text-muted);
-  font: 600 10.5px var(--font-mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font: 600 11.5px var(--font-ui);
 }
 
 .quick-list {
@@ -3211,4 +3276,34 @@ body:has(.drag-badge) * {
 .tour-dots button.on {
   border-color: var(--accent);
   background: var(--accent);
+}
+
+/* Renombrar carpeta: el campo a lo ancho; Cancel y Rename juntos a la derecha. */
+.rename-dialog {
+  width: min(460px, calc(100vw - 32px));
+}
+
+.rename-dialog .modal-head strong {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rename-dialog section input {
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.rename-dialog section > p {
+  color: var(--text-muted);
+}
+
+.rename-dialog .modal-foot {
+  align-items: center;
+  gap: 8px;
+}
+
+.rename-dialog .modal-foot .muted {
+  flex: 1;
 }

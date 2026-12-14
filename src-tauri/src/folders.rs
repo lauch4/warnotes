@@ -64,6 +64,22 @@ pub fn remove(root: &Path, gone: &[String]) -> Result<(), String> {
     write_atomic(&path(root), json.as_bytes())
 }
 
+/// Reemplaza la lista entera (renombrar o borrar una carpeta, y su Undo). Normaliza, saca
+/// vacías y repetidas, y ordena. Solo la lista: ninguna nota cambia. Si queda igual, no escribe.
+pub fn set(root: &Path, list: &[String]) -> Result<Vec<String>, String> {
+    let mut folders: Vec<String> = list.iter().map(|f| normalize(f)).filter(|f| !f.is_empty()).collect();
+    folders.sort();
+    folders.dedup();
+    if folders == load(root) {
+        return Ok(folders);
+    }
+    let dir = root.join(".warnotes");
+    fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let json = serde_json::to_string_pretty(&FoldersFile { version: 1, folders: folders.clone() }).map_err(|e| e.to_string())?;
+    write_atomic(&path(root), json.as_bytes())?;
+    Ok(folders)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -77,6 +93,24 @@ mod tests {
         let all = add(&root, " Linux/Storage ").unwrap();
         assert_eq!(all, vec!["Linux/Storage"]);
         assert!(add(&root, " / ").is_err());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn set_replaces_the_list() {
+        let root = std::env::temp_dir().join(format!("warnotes-folders-set-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        add(&root, "SSSH").unwrap();
+        add(&root, "Linux/Storage").unwrap();
+        // Renombrar: la vieja sale, la nueva entra normalizada, sin repetidas ni vacías.
+        let after = set(&root, &[" OpenSSH ".into(), "Linux/Storage".into(), "Linux/Storage".into(), " / ".into()]).unwrap();
+        assert_eq!(after, vec!["Linux/Storage", "OpenSSH"]);
+        assert_eq!(load(&root), after);
+        // Undo: vuelve a la lista de antes, tal cual.
+        assert_eq!(set(&root, &["SSSH".into(), "Linux/Storage".into()]).unwrap(), vec!["Linux/Storage", "SSSH"]);
+        // Lista vacía: queda el archivo, sin carpetas.
+        assert!(set(&root, &[]).unwrap().is_empty());
+        assert!(load(&root).is_empty());
         fs::remove_dir_all(&root).unwrap();
     }
 }

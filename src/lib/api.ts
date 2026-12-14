@@ -72,6 +72,8 @@ export const api = {
   setNoteFolders: (id: string, folders: string[], expectedMtime?: number) =>
     invoke<VaultInfo>("set_note_folders", { id, folders, expectedMtime }),
   createFolder: (path: string) => invoke<VaultInfo>("create_folder", { path }),
+  /** Reemplaza la lista de carpetas creadas a mano (renombrar/borrar una carpeta y su Undo). */
+  setFolders: (folders: string[]) => invoke<VaultInfo>("set_folders", { folders }),
   /** Acciones en bloque: cada nota se escribe aparte; `failed` lista las que no se pudieron. */
   updateNotes: (changes: NoteChange[]) => invoke<BulkResult>("update_notes", { changes }),
   setNoteFlags: (id: string, flags: { favorited?: boolean; pinned?: boolean; deleted?: boolean }, expectedMtime?: number) =>
@@ -83,6 +85,8 @@ export const api = {
   createNote: (folder: string | null, favorited: boolean) => invoke<NoteResult>("create_note", { folder, favorited }),
   /** A la papelera del sistema (recuperable), nunca rm. */
   deleteNotePermanently: (id: string) => invoke<VaultInfo>("delete_note_permanently", { id }),
+  /** Solo las que están en la papelera de la app; las demás vuelven en `failed`. */
+  deleteNotesPermanently: (ids: string[]) => invoke<BulkResult>("delete_notes_permanently", { ids }),
   openNoteExternal: (id: string) => invoke<void>("open_note_external", { id }),
   /** Gestor de archivos con esas notas resaltadas; sin ids, la carpeta notes/. */
   revealNotes: (ids: string[]) => invoke<void>("reveal_notes", { ids }),

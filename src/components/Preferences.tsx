@@ -144,7 +144,7 @@ function Fonts(p: Props) {
       <p className="muted">Bundled with WarNotes: they look the same on any machine, offline. They apply to every theme.</p>
       <FontCards title="Text: notes and interface" fonts={TEXT_FONTS} value={prefs.fontText} onPick={(id) => onPrefs({ ...prefs, fontText: id })} />
       <FontCards
-        title="Code: editor, code blocks and labels"
+        title="Code: editor and code blocks"
         fonts={CODE_FONTS}
         value={prefs.fontCode}
         onPick={(id) => onPrefs({ ...prefs, fontCode: id })}

@@ -23,6 +23,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { fitLayout } from "./lib/layout";
 import { Plus } from "lucide-react";
 import { MoveDialog } from "./components/MoveDialog";
+import { RenameFolderDialog } from "./components/RenameFolderDialog";
 import { ContextMenu, type ContextMenuState } from "./components/ContextMenu";
 import type { MenuEntry } from "./components/Menu";
 import { TransferDialog, type TransferRequest } from "./components/TransferDialog";
@@ -33,10 +34,21 @@ import {
   planFolders,
   planRemove,
   planTrash,
+  planDeleteFolder,
+  planRenameFolder,
   plural,
   prettyPath,
+  cleanPath,
+  foldPath,
+  inSubtree,
+  renamedPath,
+  renamedFolderList,
+  folderListWithout,
+  renameOrder,
+  deleteOrder,
   type FolderMode,
   type NoteChange,
+  type OrderOp,
   type Plan,
 } from "./lib/bulk";
 import { NoteList } from "./components/NoteList";
@@ -147,6 +159,8 @@ export default function App() {
   const [flat, setFlat] = usePersisted<boolean>("flat", false);
   /** Carpeta (clave de orden) desde la que se eligió la nota: Alt+↑/↓ reordena ahí. */
   const [currentKey, setCurrentKey] = useState<string | null>(null);
+  /** Sube en 1 cada vez que elegís una vista en el sidebar (o Alt+←): la lista vuelve arriba. */
+  const [listTop, setListTop] = useState(0);
   const [flash, setFlash] = useState<Flash>(null);
   /** Modo edición (como Notable: se mantiene al cambiar de nota). */
   const [editing, setEditing] = useState(false);
@@ -164,6 +178,8 @@ export default function App() {
   /** Deshacer: cambios de carpetas, o (`run`) una mudanza a otro workspace. Vale solo en `active`. */
   const [undo, setUndo] = useState<{ text: string; dir: string | null; changes?: NoteChange[]; run?: () => Promise<void> } | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  /** Carpeta que se está renombrando (diálogo abierto). */
+  const [renaming, setRenaming] = useState<string | null>(null);
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
   const [transfer, setTransfer] = useState<TransferRequest | null>(null);
   /** Cambiando de workspace: nada se puede tocar hasta que la pantalla sea la del nuevo. */
@@ -696,6 +712,35 @@ export default function App() {
       : { all: "All Notes", favorites: "Favorites", untagged: "All Notes", trash: "Trash" }[view.kind];
   const notesFor = (ids: string[]) => ids.flatMap((id) => notesById.get(id) ?? []);
 
+  /**
+   * Escribe cambios de carpetas/papelera en las notas (UI optimista) y avisa fallas parciales.
+   * false si el backend no respondió: la UI vuelve a como estaba.
+   */
+  const applyChanges = async (changes: NoteChange[]): Promise<boolean> => {
+    if (!vault) return false;
+    const prev = vault;
+    setVault((v) => v && { ...v, notes: applyLocally(v.notes, changes) });
+    setMulti([]);
+    try {
+      const r = await api.updateNotes(changes);
+      setVault(r.vault);
+      if (r.failed.length > 0) {
+        setError(`${plural(r.failed.length, "note")} could not be changed:\n${r.failed.slice(0, 5).join("\n")}`);
+      }
+      return true;
+    } catch (e) {
+      const before = new Map(prev.notes.map((n) => [n.id, n]));
+      const touched = new Set(changes.map((c) => c.id));
+      setVault((v) => {
+        if (v?.dataDir !== prev.dataDir) return v;
+        const back = (n: NoteMeta) => ({ ...n, tags: before.get(n.id)?.tags ?? n.tags, deleted: before.get(n.id)?.deleted ?? n.deleted });
+        return { ...v, notes: v.notes.map((n) => (touched.has(n.id) ? back(n) : n)) };
+      });
+      setError(String(e));
+      return false;
+    }
+  };
+
   /** Aplica un plan (UI optimista), avisa fallas parciales y deja la acción lista para deshacer. */
   const runPlan = async (plan: Plan, text: string | null) => {
     if (!vault) return;
@@ -704,31 +749,14 @@ export default function App() {
       else setNotice("Nothing to change: they're already there.");
       return;
     }
-    const prev = vault;
-    setVault((v) => v && { ...v, notes: applyLocally(v.notes, plan.apply) });
-    setMulti([]);
-    try {
-      const r = await api.updateNotes(plan.apply);
-      setVault(r.vault);
-      if (r.failed.length > 0) {
-        setError(`${plural(r.failed.length, "note")} could not be changed:\n${r.failed.slice(0, 5).join("\n")}`);
-      }
-      if (text) {
-        setNotice(null);
-        if (prev.dataDir === shownDir.current) setUndo({ text: text + skippedNote(plan.skipped), dir: prev.dataDir, changes: plan.undo });
-      } else {
-        setUndo(null);
-        setNotice("Undone.");
-      }
-    } catch (e) {
-      const before = new Map(prev.notes.map((n) => [n.id, n]));
-      const touched = new Set(plan.apply.map((c) => c.id));
-      setVault((v) => {
-        if (v?.dataDir !== prev.dataDir) return v;
-        const back = (n: NoteMeta) => ({ ...n, tags: before.get(n.id)?.tags ?? n.tags, deleted: before.get(n.id)?.deleted ?? n.deleted });
-        return { ...v, notes: v.notes.map((n) => (touched.has(n.id) ? back(n) : n)) };
-      });
-      setError(String(e));
+    const dir = vault.dataDir;
+    if (!(await applyChanges(plan.apply))) return;
+    if (text) {
+      setNotice(null);
+      if (dir === shownDir.current) setUndo({ text: text + skippedNote(plan.skipped), dir, changes: plan.undo });
+    } else {
+      setUndo(null);
+      setNotice("Undone.");
     }
   };
 
@@ -745,10 +773,165 @@ export default function App() {
     const plan = planTrash(notesFor(ids), deleted);
     void runPlan(plan, `${deleted ? "Moved" : "Restored"} ${plural(plan.apply.length, "note")} ${deleted ? "to Trash" : "from Trash"}`);
   };
+  /** Delete Permanently en bloque, desde la papelera: van a la del sistema (no hay Undo en la app). */
+  const deleteManyForever = async (ids: string[]) => {
+    const notes = notesFor(ids).filter((n) => n.deleted);
+    if (notes.length === 0) return;
+    const what = notes.length === 1 ? `“${notes[0].title}” goes` : `${plural(notes.length, "note")} go`;
+    const ok = await ask(`${what} to your system trash. You can still recover them from your file manager's Trash.`, {
+      title: "Delete permanently?",
+      kind: "warning",
+      okLabel: "Delete",
+      cancelLabel: "Cancel",
+    });
+    if (!ok) return;
+    try {
+      const r = await api.deleteNotesPermanently(notes.map((n) => n.id));
+      setMulti([]);
+      setUndo(null);
+      setVault(r.vault);
+      if (r.failed.length > 0) {
+        setError(`${plural(r.failed.length, "note")} could not be deleted:\n${r.failed.slice(0, 5).join("\n")}`);
+      } else {
+        setNotice(`Deleted ${plural(notes.length, "note")}. They're in your system trash.`);
+      }
+    } catch (e) {
+      setError(String(e));
+    }
+  };
   const undoLast = () => {
     if (undo && undo.dir !== shownDir.current) setUndo(null);
     else if (undo?.run) void undo.run();
     else if (undo?.changes) void runPlan({ apply: undo.changes, undo: [], skipped: [] }, null);
+  };
+
+  // ---------- Renombrar y borrar carpetas ----------
+  // Las notas se reescriben con update_notes (mismo camino verificado que mover); la lista de carpetas
+  // creadas a mano y el orden manual acompañan. Undo deja todo exactamente como estaba.
+
+  /** Todas las carpetas del árbol (las de las notas, las creadas a mano y sus padres). */
+  const allFolderPaths = () => {
+    const out: string[] = [];
+    const walk = (nodes: typeof tree) => nodes.forEach((n) => (out.push(n.path), walk(n.children)));
+    walk(tree);
+    return out;
+  };
+  /** Notas visibles (no en la papelera) dentro de la carpeta o sus subcarpetas. */
+  const liveNotesIn = (path: string) => notes.filter((n) => !n.deleted && n.tags.some((t) => inSubtree(normTag(t), path)));
+
+  const takeFolders = (info: VaultInfo) => setVault((v) => (v?.dataDir === info.dataDir ? { ...v, folders: info.folders } : v));
+  const applyOrder = async (dir: string, ops: OrderOp[]) => {
+    for (const op of ops) {
+      const order = await api.setListOrder(op.key, op.value?.ids ?? [], op.value?.active ?? false);
+      setVault((v) => (v?.dataDir === dir ? { ...v, order } : v));
+    }
+  };
+  /** La vista abierta y las carpetas desplegadas siguen a la carpeta renombrada. */
+  const followRename = (from: string, to: string) => {
+    const move = (p: string) => renamedPath(p, from, to);
+    setSelection((s) => (s.kind === "tag" ? { kind: "tag", path: move(s.path) } : s));
+    setExpanded((prev) => [...new Set(prev.map(move))]);
+    setTreeExpanded((prev) => [...new Set(prev.map(move))]);
+  };
+
+  /** Renombra `from` (con sus subcarpetas). false = no se hizo (el diálogo queda abierto). */
+  const renameFolder = async (from: string, raw: string): Promise<boolean> => {
+    if (!vault) return false;
+    const wanted = cleanPath(raw);
+    if (!wanted) return false;
+    if (wanted === from) return true;
+    if (foldPath(wanted).startsWith(`${foldPath(from)}/`)) {
+      setError(`“${prettyPath(wanted)}” is inside “${prettyPath(from)}”: a folder can't go inside itself.`);
+      return false;
+    }
+    // Si ya hay una carpeta con ese nombre (aunque cambien mayúsculas o tildes), las dos se unen con el
+    // nombre que ya tenía. Cambiar solo mayúsculas de la misma carpeta es un renombrado común.
+    const existing = allFolderPaths().find((x) => foldPath(x) === foldPath(wanted) && !inSubtree(x, from));
+    const to = existing ?? wanted;
+    if ((await flushRef.current?.()) === false) return false;
+    const dir = vault.dataDir;
+    const plan = planRenameFolder(vault.notes, from, to);
+    const foldersBefore = vault.folders;
+    const foldersAfter = renamedFolderList(foldersBefore, from, to);
+    const order = renameOrder(vault.order.lists, from, to);
+    try {
+      if (plan.apply.length > 0 && !(await applyChanges(plan.apply))) return false;
+      if (foldersAfter.join("\n") !== foldersBefore.join("\n")) takeFolders(await api.setFolders(foldersAfter));
+      await applyOrder(dir, order.apply);
+    } catch (e) {
+      setError(String(e));
+      return false;
+    }
+    followRename(from, to);
+    setFlash({ kind: "tag", id: to });
+    const merged = existing !== undefined;
+    const what = merged ? `Merged ${prettyPath(from)} into ${prettyPath(to)}` : `Renamed ${prettyPath(from)} to ${prettyPath(to)}`;
+    setNotice(null);
+    setUndo({
+      text: what + (plan.apply.length > 0 ? ` · ${plural(plan.apply.length, "note")}` : "") + skippedNote(plan.skipped),
+      dir,
+      run: async () => {
+        setUndo(null);
+        try {
+          if (plan.undo.length > 0 && !(await applyChanges(plan.undo))) return;
+          takeFolders(await api.setFolders(foldersBefore));
+          await applyOrder(dir, order.undo);
+          // Después de unir dos carpetas, la de destino ya existía: la vista se queda ahí.
+          if (!merged) followRename(to, from);
+          setNotice("Undone.");
+        } catch (e) {
+          setError(String(e));
+        }
+      },
+    });
+    return true;
+  };
+
+  /** Borra la carpeta (y sus subcarpetas). Las notas no se borran: solo pierden esa carpeta. */
+  const deleteFolder = async (path: string) => {
+    if (!vault) return;
+    const live = liveNotesIn(path);
+    if (live.length > 0) {
+      const one = live.length === 1;
+      const ok = await ask(
+        `${plural(live.length, "note")} ${one ? "is" : "are"} in it or in its subfolders. ${one ? "It stays" : "They stay"} in All Notes and in ${one ? "its" : "their"} other folders: only the folder goes away. You can undo it.`,
+        { title: `Delete folder “${prettyPath(path)}”?`, kind: "warning", okLabel: "Delete Folder", cancelLabel: "Cancel" },
+      );
+      if (!ok) return;
+    }
+    if ((await flushRef.current?.()) === false) return;
+    const dir = vault.dataDir;
+    const plan = planDeleteFolder(vault.notes, path);
+    const foldersBefore = vault.folders;
+    const foldersAfter = folderListWithout(foldersBefore, path);
+    const order = deleteOrder(vault.order.lists, path);
+    try {
+      if (plan.apply.length > 0 && !(await applyChanges(plan.apply))) return;
+      if (foldersAfter.length !== foldersBefore.length) takeFolders(await api.setFolders(foldersAfter));
+      await applyOrder(dir, order.apply);
+    } catch (e) {
+      setError(String(e));
+      return;
+    }
+    setSelection((s) => (s.kind === "tag" && inSubtree(s.path, path) ? { kind: "all" } : s));
+    setExpanded((prev) => prev.filter((p) => !inSubtree(p, path)));
+    setTreeExpanded((prev) => prev.filter((p) => !inSubtree(p, path)));
+    setNotice(null);
+    setUndo({
+      text: `Deleted folder ${prettyPath(path)}` + (live.length > 0 ? ` · ${plural(live.length, "note")} kept in All Notes` : "") + skippedNote(plan.skipped),
+      dir,
+      run: async () => {
+        setUndo(null);
+        try {
+          if (plan.undo.length > 0 && !(await applyChanges(plan.undo))) return;
+          takeFolders(await api.setFolders(foldersBefore));
+          await applyOrder(dir, order.undo);
+          setNotice("Undone.");
+        } catch (e) {
+          setError(String(e));
+        }
+      },
+    });
   };
 
   /** Mudar notas (o una carpeta entera) a otro workspace: los archivos cambian de carpeta en el disco. */
@@ -840,6 +1023,18 @@ export default function App() {
       y: e.clientY,
       entries: [
         { kind: "header", label: path === null ? "All Notes" : prettyPath(path) },
+        ...(path === null
+          ? []
+          : ([
+              { kind: "item", label: "Rename…", title: "Change its name, or use / to move it inside another folder", onSelect: () => setRenaming(path) },
+              {
+                kind: "item",
+                label: "Delete Folder…",
+                title: "Only the folder goes away: its notes stay in All Notes and in their other folders",
+                onSelect: () => void deleteFolder(path),
+              },
+              { kind: "separator" },
+            ] as MenuEntry[])),
         {
           kind: "item",
           label: "Open Notes Folder",
@@ -855,7 +1050,7 @@ export default function App() {
   const createFolder = async (path: string): Promise<boolean> => {
     const p = normTag(path);
     if (!p) return false;
-    const fold = (x: string) => x.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+    const fold = foldPath;
     const all: string[] = [];
     const walk = (nodes: typeof tree) => nodes.forEach((n) => (all.push(n.path), walk(n.children)));
     walk(tree);
@@ -873,14 +1068,19 @@ export default function App() {
     setFlash({ kind: "tag", id: existing ?? p });
     return true;
   };
-  /** Botón de carpeta nueva de la lista: dentro de la carpeta que estás viendo. */
-  const newFolderHere = async (name: string) => {
-    const base = here ?? "";
+  /** Carpeta nueva de la lista: arriba de todo, o (inside) dentro de donde estás parado. */
+  const newFolder = async (name: string, inside: boolean) => {
+    const base = inside ? (here ?? "") : "";
     const clean = normTag(name);
     const path = base && clean ? `${base}/${clean}` : clean;
     const ok = await createFolder(path);
     if (ok) revealInList(path);
     return ok;
+  };
+  /** File → New Folder… y Ctrl+Shift+N: el mismo cuadro del botón de la lista (con la lista a la vista). */
+  const openNewFolder = () => {
+    setLayout((l) => ({ ...l, focus: false, hideList: false }));
+    window.setTimeout(() => setNewFolderOpen(true));
   };
 
   // Arrastrar: una nota, o toda la selección si la nota arrastrada está en ella.
@@ -1059,7 +1259,7 @@ export default function App() {
         return;
       }
       // Con un menú o un diálogo abierto, el resto de los atajos no corre por detrás.
-      if (menuOpen || prefsTab || about || quickOpen || tour) return;
+      if (menuOpen || prefsTab || about || quickOpen || tour || renaming) return;
       // Quick Open: ir a una nota por su título (también desde el editor).
       if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === "KeyP") {
         e.preventDefault();
@@ -1086,6 +1286,11 @@ export default function App() {
       if (e.ctrlKey && !e.altKey && !e.shiftKey && e.code === "KeyN") {
         e.preventDefault();
         void newNote();
+        return;
+      }
+      if (e.ctrlKey && !e.altKey && e.shiftKey && e.code === "KeyN") {
+        e.preventDefault();
+        if (vault) openNewFolder();
         return;
       }
       const el = document.activeElement;
@@ -1124,7 +1329,10 @@ export default function App() {
       if (e.altKey && e.key === "ArrowLeft" && selection.kind === "tag") {
         e.preventDefault();
         const parent = ancestorsOf(selection.path).pop();
-        if (parent) goToTag(parent);
+        if (parent) {
+          goToTag(parent);
+          setListTop((n) => n + 1);
+        }
         return;
       }
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
@@ -1155,7 +1363,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [rows, visible, current, currentKey, selection, goToTag, saveOrder, setNoteId, setLayout, newNote, setUiZoom, pendingDrop, transfer, switching, undo, multi, undoLast, menuOpen, prefsTab, about, quickOpen, tour, vault, quit, focusSearch, toggleSidebar, toggleList]);
+  }, [rows, visible, current, currentKey, selection, goToTag, saveOrder, setNoteId, setLayout, newNote, setUiZoom, pendingDrop, transfer, switching, undo, multi, undoLast, menuOpen, prefsTab, about, quickOpen, tour, renaming, vault, quit, focusSearch, toggleSidebar, toggleList, openNewFolder]);
 
   /** Buscador: escribir, ↑/↓ entre resultados, Enter abre el primero, Escape limpia. */
   const onQuery = (q: string) => {
@@ -1290,10 +1498,8 @@ export default function App() {
       mnemonic: "F",
       items: [
         item(`New Note`, () => void newNote(), { keys: "Ctrl+N" }),
-        item("New Folder…", () => {
-          setLayout((l) => ({ ...l, focus: false, hideList: false }));
-          window.setTimeout(() => setNewFolderOpen(true));
-        }),
+        item("New Folder…", openNewFolder, { keys: "Ctrl+Shift+N", disabled: !vault }),
+        item("Open Containing Folder", () => current && reveal([current.id]), { disabled: !current }),
         sep,
         item("Quick Open…", () => setQuickOpen(true), { keys: "Ctrl+P", disabled: !vault }),
         sep,
@@ -1313,7 +1519,18 @@ export default function App() {
           keys: editing ? "Ctrl+S" : "Ctrl+E",
           disabled: !canEdit,
         }),
-        item("Split View", () => setSplit(!split), { keys: "Ctrl+Alt+S", checked: split, disabled: !editing }),
+        item(
+          "Split View",
+          () => {
+            // Como Ctrl+Alt+S: desde la vista previa abre el editor ya en split.
+            if (editing) setSplit(!split);
+            else {
+              setSplit(true);
+              setEditing(true);
+            }
+          },
+          { keys: "Ctrl+Alt+S", checked: editing && split, disabled: !canEdit },
+        ),
         item(
           "Note Folders…",
           () => window.dispatchEvent(new KeyboardEvent("keydown", { ctrlKey: true, shiftKey: true, code: "KeyT", key: "T" })),
@@ -1387,6 +1604,7 @@ export default function App() {
           onSelect={(s) => {
             setSelection(s);
             setCurrentKey(null);
+            setListTop((n) => n + 1);
           }}
           expanded={expanded}
           onToggle={(path) =>
@@ -1411,6 +1629,7 @@ export default function App() {
           rows={rows}
           tree={inTree}
           selectedId={current?.id ?? null}
+          toTop={listTop}
           multi={multiSet}
           flashId={flash?.kind === "note" ? flash.id : null}
           onSelectNote={selectNote}
@@ -1433,7 +1652,7 @@ export default function App() {
           newFolderParent={here}
           newFolderOpen={newFolderOpen}
           onNewFolderOpen={setNewFolderOpen}
-          onNewFolder={newFolderHere}
+          onNewFolder={newFolder}
           query={query}
           onQuery={onQuery}
           onSearchKeyDown={onSearchKeyDown}
@@ -1477,6 +1696,7 @@ export default function App() {
           onCreateFolder={createFolder}
           onRemoveFromView={() => removeFromView(multi)}
           onTrash={(deleted) => trashMany(multi, deleted)}
+          onDeleteForever={() => void deleteManyForever(multi)}
           onClear={() => setMulti([])}
         />
       ) : current ? (
@@ -1557,6 +1777,14 @@ export default function App() {
             setPendingDrop(null);
           }}
           onCancel={() => setPendingDrop(null)}
+        />
+      )}
+      {renaming && (
+        <RenameFolderDialog
+          path={renaming}
+          count={liveNotesIn(renaming).length}
+          onRename={(to) => renameFolder(renaming, to)}
+          onCancel={() => setRenaming(null)}
         />
       )}
       {transfer && (

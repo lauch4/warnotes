@@ -221,5 +221,37 @@ export function renderMarkdown(src: string, attachmentsDir: string, opts: { forE
   for (const a of tpl.content.querySelectorAll("a")) {
     a.classList.add(parseSpecialHref(a.getAttribute("href") ?? "") ? "link-internal" : "link-external");
   }
+  addCopyButtons(tpl.content);
   return tpl.innerHTML;
 }
+
+// Íconos de lucide (los mismos de la barra), en texto porque la vista previa es HTML suelto.
+const icon = (cls: string, body: string) =>
+  `<svg class="${cls}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" ` +
+  `stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const COPY_ICONS =
+  icon("ic-copy", '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>') +
+  icon("ic-done", '<path d="M20 6 9 17l-5-5"/>');
+
+/**
+ * Botón de copiar arriba a la derecha de cada bloque de código. Va después de sanitizar (es
+ * nuestro) y solo en la app: el HTML/PDF exportado no lo lleva. NoteView atiende el clic.
+ */
+function addCopyButtons(root: DocumentFragment) {
+  for (const pre of root.querySelectorAll("pre")) {
+    const wrap = document.createElement("div");
+    wrap.className = "code-block";
+    pre.replaceWith(wrap);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "code-copy";
+    btn.title = "Copy";
+    btn.setAttribute("aria-label", "Copy code");
+    btn.innerHTML = COPY_ICONS;
+    wrap.append(pre, btn);
+  }
+}
+
+/** El texto del bloque de código, sin el salto de línea final que agrega markdown. */
+export const codeBlockText = (btn: Element): string =>
+  (btn.closest(".code-block")?.querySelector("pre")?.textContent ?? "").replace(/\n$/, "");

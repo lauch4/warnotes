@@ -16,6 +16,8 @@ interface Props {
   onCreateFolder: (path: string) => Promise<boolean>;
   onRemoveFromView: () => void;
   onTrash: (deleted: boolean) => void;
+  /** Solo en la papelera: a la papelera del sistema (pide confirmación). */
+  onDeleteForever: () => void;
   onClear: () => void;
 }
 
@@ -64,7 +66,7 @@ function PickButton({ label, icon, title, pickLabel, tree, onPick, onCreate }: P
 }
 
 /** Lo que se ve a la derecha con varias notas seleccionadas: acciones en bloque. */
-export function BulkPanel({ notes, view, viewLabel, tree, onFolders, onCreateFolder, onRemoveFromView, onTrash, onClear }: Props) {
+export function BulkPanel({ notes, view, viewLabel, tree, onFolders, onCreateFolder, onRemoveFromView, onTrash, onDeleteForever, onClear }: Props) {
   const inTrash = view.kind === "trash";
   return (
     <article className="mainbar bulk-panel">
@@ -78,14 +80,24 @@ export function BulkPanel({ notes, view, viewLabel, tree, onFolders, onCreateFol
       <div className="bulk-body">
         <h2>{plural(notes.length, "note")} selected</h2>
         <p className="muted">
-          {inTrash ? "Restore them, or pick an action:" : "Drag them onto a folder in the sidebar or in the list, right-click them to send them to another workspace, or:"}
+          {inTrash ? "Restore them, or delete them for good:" : "Drag them onto a folder in the sidebar or in the list, right-click them to send them to another workspace, or:"}
         </p>
         <div className="bulk-actions">
           {inTrash ? (
-            <button className="tb labeled bulk-btn" onClick={() => onTrash(false)}>
-              <RotateCcw size={15} />
-              <span className="btn-label keep">Restore</span>
-            </button>
+            <>
+              <button className="tb labeled bulk-btn" onClick={() => onTrash(false)}>
+                <RotateCcw size={15} />
+                <span className="btn-label keep">Restore</span>
+              </button>
+              <button
+                className="tb labeled bulk-btn danger"
+                onClick={onDeleteForever}
+                title="They go to your system trash, still recoverable there"
+              >
+                <Trash2 size={15} />
+                <span className="btn-label keep">Delete permanently</span>
+              </button>
+            </>
           ) : (
             <>
               <PickButton

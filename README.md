@@ -19,7 +19,7 @@
 - [What it does](#what-it-does): [Search](#search-that-finds-what-you-meant) ·
   [Folders](#folders-not-tag-soup) · [Images](#images-the-way-a-word-processor-does-it) ·
   [Export](#export-the-way-your-team-works) · [Your files](#your-files-handled-with-care)
-- [The details](#the-details): [Typography](#typography-ibm-plex) · [Themes](#themes) · [Small things](#small-things)
+- [The details](#the-details): [Typography](#typography-overpass-and-red-hat-mono) · [Themes](#themes) · [Small things](#small-things)
 - [Status](#status) · [Install](#install) · [Build from source](#build-from-source) · [Tech](#tech) · [License](#license)
 
 ---
@@ -33,7 +33,7 @@ write a note. It isn't designed to look modern or clever; it's designed to be **
 
 It's the runbook you open at 3 AM in the middle of an incident. It's the procedure your team follows step by step,
 and the command you only need twice a year and can't afford to get wrong. It looks like a piece of equipment, not a
-lifestyle app: graphite, amber, monospaced labels and nothing that gets in the way of reading.
+lifestyle app: graphite, amber, lettering from road signs and nothing that gets in the way of reading.
 
 Use it for:
 
@@ -82,7 +82,8 @@ Nested tags become a real folder tree: `Linux/Storage` shows up as **Linux › S
 folders at once, folders can be empty, and notes can be dragged into a manual order.
 
 Reorganizing hundreds of notes is a drag, not a chore: select with Ctrl/Shift+click, drop them on a folder and choose
-**Move here** or **Add here too**. Every bulk action can be undone, and moving a note never changes its modified date.
+**Move here** or **Add here too**. Right-click a folder to rename or delete it: renaming takes its notes and subfolders
+along, deleting never deletes notes. Every bulk action can be undone, and moving a note never changes its modified date.
 
 ### Images, the way a word processor does it
 
@@ -110,7 +111,8 @@ Reorganizing hundreds of notes is a drag, not a chore: select with Ctrl/Shift+cl
   checks that only what you changed actually changed. If it didn't, nothing is written.
 - **No silent overwrites**: if a note changed on disk while you were editing it (another device, another editor),
   WarNotes refuses to save over it and tells you.
-- **Deleting is recoverable**: notes go to the app's Trash, and permanent deletion goes to your system trash.
+- **Deleting is recoverable**: notes go to the app's Trash, and permanent deletion (one note or a whole selection)
+  goes to your system trash.
 - **Workspaces**: Work and Personal, each its own folder, switched from the sidebar.
 - **Sync is up to you**: Dropbox, Syncthing, git or nothing. WarNotes just reads and writes files.
 
@@ -118,20 +120,22 @@ Reorganizing hundreds of notes is a drag, not a chore: select with Ctrl/Shift+cl
 
 The small things are the point.
 
-### Typography: IBM Plex
+### Typography: Overpass and Red Hat Mono
 
-WarNotes ships **IBM Plex Sans** for reading and **IBM Plex Mono** for code and labels. Both are bundled inside the
-app, so nothing is downloaded from the internet.
+WarNotes ships **Overpass** for reading and for the interface, and **Red Hat Mono** for code. Both are bundled inside
+the app, so nothing is downloaded from the internet.
 
-- Plex replaced Helvetica as IBM's corporate typeface in 2017, after more than fifty years
-  ([Wikipedia](https://en.wikipedia.org/wiki/IBM_Plex)).
-- It was designed by Mike Abbink at IBM together with the Bold Monday foundry
-  ([Wikipedia](https://en.wikipedia.org/wiki/IBM_Plex)).
-- The italic of Plex Mono was inspired by the *Italic 12* typeface of the **IBM Selectric typewriter**
-  ([Wikipedia](https://en.wikipedia.org/wiki/IBM_Plex)).
-- It's open source under the SIL Open Font License ([IBM/plex](https://github.com/IBM/plex)).
+- Overpass is based on **Highway Gothic**, the typeface of US road signs, which the Federal Highway Administration
+  drew to be read at long distances and at road speeds
+  ([Wikipedia](https://en.wikipedia.org/wiki/Highway_Gothic)).
+- It was designed by Delve Withrington with Dave Bailey, Thomas Jockin, Alan Dague-Greene and Aaron Bell between 2011
+  and 2021, for screens and user interfaces ([Wikipedia](https://en.wikipedia.org/wiki/Overpass_(typeface))).
+  Red Hat and Google Fonts sponsored it ([RedHatOfficial/Overpass](https://github.com/RedHatOfficial/Overpass)).
+- Red Hat Mono belongs to the typeface Jeremy Mickel (MCKL) drew for Red Hat's identity, also inspired by Highway
+  Gothic. The monospaced family was added in 2021 ([RedHatOfficial/RedHatFont](https://github.com/RedHatOfficial/RedHatFont)).
+- Both are open source under the SIL Open Font License.
 
-Its lineage runs from mainframes to typewriters, which suits a tool that should feel like equipment.
+Road signs are made to be read at a glance, at speed. So is a runbook at 3 AM.
 
 Prefer something else? **Customize → Fonts** lets you pick the text and the code font separately, each card written
 in its own face. Also bundled: **B612** and **B612 Mono**, commissioned by Airbus for cockpit displays
@@ -144,7 +148,7 @@ in its own face. Also bundled: **B612** and **B612 Mono**, commissioned by Airbu
 
 | Theme | Character |
 |---|---|
-| **Default** | Graphite and amber, uppercase monospaced labels, like an equipment panel |
+| **Default** | Graphite and amber, like an equipment panel |
 | **War** | Desert camo: sand and khaki pages, olive drab, code blocks in dark green. A nod to the name |
 | **CIA** | Navy, parchment and gold, like a classified dossier |
 | **KGB** | Black and dark candy red, like a cold war file |
@@ -162,8 +166,9 @@ Gruvbox and Nord**. From there you can override each color role, with a live pre
 - **The icon**: a riveted steel plate with a forged W that breaks out of its frame.
 - **Quiet by design**: a few buttons for what you do every day; everything else lives in a classic menu bar. The
   status bar shows only when the note was created and last modified.
-- **Keyboard first**: `Ctrl+N` new note, `Ctrl+F` search, `Ctrl+P` jump to a note by title, `Ctrl+E` edit, `Ctrl+S` save and close, `Ctrl+Shift+T`
-  folders, `Ctrl+Alt+S` split view. `F1` lists them all; a classic menu bar (`Alt+F`, `Alt+E`…) has the rest.
+- **Keyboard first**: `Ctrl+N` new note, `Ctrl+Shift+N` new folder, `Ctrl+F` search, `Ctrl+P` jump to a note by title, `Ctrl+E` edit, `Ctrl+S` save and close, `Ctrl+Shift+T`
+  folders, `Ctrl+Alt+S` edit with the preview beside it. `F1` lists them all; a classic menu bar (`Alt+F`, `Alt+E`…) has the rest.
+- **Code blocks copy in one click**: the button at the top right of each block, ready to paste in a terminal.
 - **Closing never loses a keystroke**: quitting or closing the window saves the note you're typing first.
 - **Focus**: hide the sidebar or the list, resize the columns, and the layout is remembered.
 
@@ -232,4 +237,4 @@ cd src-tauri && cargo test
 [GNU General Public License v3.0 or later](LICENSE). You can use, study, change and share WarNotes;
 any modified version you distribute must stay under the same license, so it can never be closed.
 
-Bundled fonts (IBM Plex, B612, Inter, Atkinson Hyperlegible, JetBrains Mono) are under the SIL Open Font License 1.1.
+Bundled fonts (Overpass, Red Hat Mono, B612, Inter, Atkinson Hyperlegible, JetBrains Mono) are under the SIL Open Font License 1.1.

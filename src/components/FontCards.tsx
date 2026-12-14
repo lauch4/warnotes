@@ -15,7 +15,8 @@ export function FontCards({ title, fonts, value, onPick }: Props) {
     <>
       <h5>{title}</h5>
       <div className="palette-grid">
-        <button className={`palette-card${!value ? " selected" : ""}`} onClick={() => onPick("")}>
+        {/* Una fuente que ya no viene (IBM Plex, hasta 1.5) cuenta como la del tema: es la que se ve. */}
+        <button className={`palette-card${!fonts.some((f) => f.id === value) ? " selected" : ""}`} onClick={() => onPick("")}>
           <span className="pc-name">Theme font</span>
           <span className="pc-hint">Whatever the theme uses</span>
         </button>

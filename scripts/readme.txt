@@ -5,6 +5,9 @@ Desarrollo:             scripts/install.sh --dev-entry   (una vez; menú GNOME �
 Fixtures (notas sintéticas; nunca notas reales):
   npm run fixtures ; python3 -I scripts/gen_demo.py
 
+Tests de la lógica del frontend (tests/*.test.ts):  npm run test:lib
+Tests del backend:                                  cd src-tauri && cargo test
+
 Pruebas end-to-end (WebDriver), con npm run dev corriendo:
   ~/.cargo/bin/tauri-driver --port 4444 &
   node scripts/wd.mjs start | shot nombre | stop

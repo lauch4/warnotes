@@ -690,6 +690,13 @@ fn delete_note_permanently(state: State<'_, AppState>, id: String) -> Result<Vau
     with_vault(&state, |v| v.trash_note(&id)).map(|(_, info)| info)
 }
 
+/// Varias notas de la papelera de la app a la del sistema, de una vez (un solo re-escaneo).
+#[tauri::command(async)]
+fn delete_notes_permanently(state: State<'_, AppState>, ids: Vec<String>) -> Result<BulkResult, String> {
+    let (failed, vault) = with_vault(&state, |v| Ok(v.trash_deleted_notes(&ids)))?;
+    Ok(BulkResult { vault, failed })
+}
+
 #[tauri::command(async)]
 fn open_note_external(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
     guard(|| {
@@ -789,6 +796,18 @@ fn create_folder(state: State<'_, AppState>, path: String) -> Result<VaultInfo, 
         let inner = state.lock();
         let vault = inner.vault.as_ref().ok_or("no data directory open")?;
         crate::folders::add(vault.root(), &path)?;
+        Ok(vault.info(inner.notes.clone()))
+    })
+}
+
+/// Reemplaza la lista de carpetas creadas a mano (renombrar o borrar una carpeta, y su Undo).
+/// Las notas no cambian acá: sus carpetas se reescriben con `update_notes`.
+#[tauri::command(async)]
+fn set_folders(state: State<'_, AppState>, folders: Vec<String>) -> Result<VaultInfo, String> {
+    guard(|| {
+        let inner = state.lock();
+        let vault = inner.vault.as_ref().ok_or("no data directory open")?;
+        crate::folders::set(vault.root(), &folders)?;
         Ok(vault.info(inner.notes.clone()))
     })
 }
@@ -1157,12 +1176,14 @@ pub fn run() {
             rename_note_to_title,
             create_note,
             delete_note_permanently,
+            delete_notes_permanently,
             open_note_external,
             reveal_notes,
             keep_recovery_copy,
             preview_transfer,
             transfer_notes,
             create_folder,
+            set_folders,
             export_note,
             import_attachments,
             save_attachment_data,

@@ -293,6 +293,25 @@ impl Vault {
         trash::delete(&path).map_err(|e| format!("{id}: {e}"))
     }
 
+    /// "Delete Permanently" en bloque, desde la papelera de la app: solo notas que están en
+    /// ella (`deleted: true`); las demás no se tocan. Cada una va a la papelera del sistema
+    /// (recuperable), una por una: la que falla no frena a las otras. Devuelve los errores.
+    pub fn trash_deleted_notes(&self, ids: &[String]) -> Vec<String> {
+        ids.iter()
+            .filter_map(|id| {
+                let path = match self.note_path(id) {
+                    Ok(p) => p,
+                    Err(e) => return Some(e),
+                };
+                match note::parse(&path, &self.notes_dir()) {
+                    Err(e) => Some(format!("{id}: {e}")),
+                    Ok(meta) if !meta.deleted => Some(format!("{id}: not in the Trash, left alone")),
+                    Ok(_) => trash::delete(&path).err().map(|e| format!("{id}: {e}")),
+                }
+            })
+            .collect()
+    }
+
     /// Agrega archivos a `attachments/` (nunca pisa: "x (2).png") y los registra en la
     /// lista `attachments:` de la nota. Si la nota no se puede escribir, no deja archivos sueltos.
     fn add_attachments(&self, id: &str, write: impl Fn(&Path) -> Result<String, String>) -> Result<Vec<String>, String> {
@@ -480,6 +499,25 @@ mod tests {
         assert!((0..300).all(|i| ids.contains(format!("sub{}/n{i:03}.md", i % 7).as_str())));
         for _ in 0..5 {
             assert!(vault.scan() == first);
+        }
+        fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    /// El borrado en bloque solo toca notas que están en la papelera de la app. (El camino que
+    /// sí borra no se prueba acá: mandaría archivos a la papelera real de quien corre los tests.)
+    #[test]
+    fn bulk_delete_skips_notes_outside_the_trash() {
+        let (tmp, vault) = temp_vault("bulkdel");
+        let live: Vec<String> = vault.scan().into_iter().filter(|n| !n.deleted && !n.metadata_error).take(3).map(|n| n.id).collect();
+        assert_eq!(live.len(), 3);
+        let mut ids = live.clone();
+        ids.push("no-existe.md".into());
+        ids.push("../fuera.md".into());
+        let failed = vault.trash_deleted_notes(&ids);
+        assert_eq!(failed.len(), 5, "{failed:?}");
+        assert!(failed[0].ends_with("not in the Trash, left alone"));
+        for id in &live {
+            assert!(vault.notes_dir().join(id).is_file(), "{id} was touched");
         }
         fs::remove_dir_all(&tmp).unwrap();
     }

@@ -3,7 +3,7 @@
 // Cada carpeta es un tag de Notable: una nota puede vivir en varias.
 
 import { normTag } from "./tags";
-import type { NoteMeta, Selection } from "./types";
+import type { ListOrder, NoteMeta, Selection } from "./types";
 
 /** Un cambio para el backend (`update_notes`). */
 export interface NoteChange {
@@ -83,6 +83,109 @@ export function planTrash(all: NoteMeta[], deleted: boolean): Plan {
     apply: changed.map((n) => ({ id: n.id, deleted })),
     undo: changed.map((n) => ({ id: n.id, deleted: !deleted })),
     skipped,
+  };
+}
+
+// ---------- Renombrar y borrar carpetas ----------
+// Una carpeta es un tag: renombrarla es reescribir ese tag (y los de sus subcarpetas) en cada nota
+// que lo tiene; borrarla es sacárselo. Las notas nunca se borran ni cambian de fecha.
+
+/** " Linux / SSH/ " -> "Linux/SSH" (como `folders::normalize` en el backend). */
+export const cleanPath = (path: string) =>
+  path
+    .split("/")
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .join("/");
+
+/** Para comparar nombres de carpeta: sin mayúsculas ni tildes ("Configuración" = "configuracion"). */
+export const foldPath = (path: string) => path.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+
+/** El tag es la carpeta `path` o una de sus subcarpetas. */
+export const inSubtree = (tag: string, path: string) => tag === path || tag.startsWith(`${path}/`);
+
+/** Dónde queda un tag al renombrar la carpeta `from` a `to` (sus subcarpetas van con ella). */
+export function renamedPath(tag: string, from: string, to: string): string {
+  if (tag === from) return to;
+  if (tag.startsWith(`${from}/`)) return to + tag.slice(from.length);
+  return tag;
+}
+
+const dedup = (xs: string[]) => [...new Set(xs)];
+
+/** Notas de la carpeta (o de sus subcarpetas), papelera incluida: si vuelven, que vuelvan a la carpeta renombrada. */
+const notesUnder = (all: NoteMeta[], path: string) => all.filter((n) => n.tags.some((t) => inSubtree(normTag(t), path)));
+
+export function planRenameFolder(all: NoteMeta[], from: string, to: string): Plan {
+  const { ok: notes, skipped } = split(notesUnder(all, from));
+  const plan: Plan = { apply: [], undo: [], skipped };
+  for (const n of notes) {
+    const tags = n.tags.map(normTag);
+    const next = dedup(tags.map((t) => renamedPath(t, from, to)));
+    if (sameList(next, tags)) continue;
+    plan.apply.push({ id: n.id, folders: next });
+    plan.undo.push({ id: n.id, folders: n.tags });
+  }
+  return plan;
+}
+
+/** Borrar la carpeta: las notas pierden esa carpeta y sus subcarpetas; siguen en All Notes y en las demás. */
+export function planDeleteFolder(all: NoteMeta[], path: string): Plan {
+  const { ok: notes, skipped } = split(notesUnder(all, path));
+  const plan: Plan = { apply: [], undo: [], skipped };
+  for (const n of notes) {
+    plan.apply.push({ id: n.id, folders: n.tags.map(normTag).filter((t) => !inSubtree(t, path)) });
+    plan.undo.push({ id: n.id, folders: n.tags });
+  }
+  return plan;
+}
+
+/** Lista de carpetas creadas a mano (`folders.json`) después de renombrar. */
+export const renamedFolderList = (list: string[], from: string, to: string) =>
+  dedup(list.map((f) => renamedPath(f, from, to))).sort();
+
+/** ... después de borrar `path` (y sus subcarpetas). */
+export const folderListWithout = (list: string[], path: string) => list.filter((f) => !inSubtree(f, path));
+
+/** Un cambio del orden manual: `value` null = la lista deja de tener orden propio. */
+export interface OrderOp {
+  key: string;
+  value: ListOrder | null;
+}
+
+/**
+ * El orden manual de una carpeta ("tag:P", y "tag:P/**" en vista plana) acompaña al renombrado.
+ * Si la carpeta nueva ya tenía orden propio (unir dos carpetas), queda el suyo y se suman al final
+ * las notas que traía la otra. `undo` deja cada lista exactamente como estaba.
+ */
+export function renameOrder(lists: Record<string, ListOrder>, from: string, to: string): { apply: OrderOp[]; undo: OrderOp[] } {
+  const apply: OrderOp[] = [];
+  const undo: OrderOp[] = [];
+  const next: Record<string, ListOrder> = {};
+  for (const [key, value] of Object.entries(lists)) {
+    if (!key.startsWith("tag:") || !inSubtree(key.slice(4), from)) continue;
+    const target = `tag:${renamedPath(key.slice(4), from, to)}`;
+    if (target === key) continue;
+    const base = next[target] ?? lists[target];
+    next[target] = base
+      ? { active: base.active || value.active, ids: dedup([...base.ids, ...value.ids]) }
+      : { active: value.active, ids: [...value.ids] };
+    apply.push({ key, value: null });
+    undo.push({ key, value });
+  }
+  for (const [key, value] of Object.entries(next)) {
+    apply.push({ key, value });
+    undo.push({ key, value: lists[key] ?? null });
+  }
+  return { apply, undo };
+}
+
+/** Borrar `path`: su orden manual (y el de sus subcarpetas) se va; `undo` lo devuelve. */
+export function deleteOrder(lists: Record<string, ListOrder>, path: string): { apply: OrderOp[]; undo: OrderOp[] } {
+  const keys = Object.keys(lists).filter((k) => k.startsWith("tag:") && inSubtree(k.slice(4), path));
+  return {
+    apply: keys.map((key) => ({ key, value: null })),
+    undo: keys.map((key) => ({ key, value: lists[key] })),
   };
 }
 

@@ -15,7 +15,7 @@ const MONO = '"DejaVu Sans Mono", ui-monospace, monospace';
 
 /** Texto: notas e interfaz (--font-ui). */
 export const TEXT_FONTS: FontChoice[] = [
-  { id: "plex", label: "IBM Plex Sans", family: `"IBM Plex Sans", ${SANS}`, hint: "The WarNotes default" },
+  { id: "overpass", label: "Overpass", family: `"Overpass", ${SANS}`, hint: "The WarNotes default, after US road signs" },
   { id: "b612", label: "B612", family: `"B612", ${SANS}`, hint: "Drawn for Airbus cockpit displays" },
   { id: "inter", label: "Inter", family: `"Inter", ${SANS}`, hint: "Neutral, made for screens" },
   {
@@ -27,9 +27,9 @@ export const TEXT_FONTS: FontChoice[] = [
   { id: "system", label: "System", family: SANS, hint: "Your desktop's own font" },
 ];
 
-/** Código, editor y rótulos en mayúsculas (--font-mono). */
+/** Código y editor (--font-mono). */
 export const CODE_FONTS: FontChoice[] = [
-  { id: "plex-mono", label: "IBM Plex Mono", family: `"IBM Plex Mono", ${MONO}`, hint: "The WarNotes default" },
+  { id: "red-hat-mono", label: "Red Hat Mono", family: `"Red Hat Mono", ${MONO}`, hint: "The WarNotes default" },
   { id: "b612-mono", label: "B612 Mono", family: `"B612 Mono", ${MONO}`, hint: "The cockpit font, monospaced" },
   { id: "jetbrains", label: "JetBrains Mono", family: `"JetBrains Mono", ${MONO}`, hint: "Made for code" },
   {

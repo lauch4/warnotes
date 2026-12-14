@@ -24,7 +24,8 @@ import {
 } from "lucide-react";
 import { api, type AttachResult, type ExportFormat } from "../lib/api";
 import { attachmentSnippet, isImage, isVideo, setImageWidth } from "../lib/attachments";
-import { findAnchor, parseSpecialHref, PREVIEW_IMAGES, renderMarkdown } from "../lib/markdown";
+import { copyText } from "../lib/clipboard";
+import { codeBlockText, findAnchor, parseSpecialHref, PREVIEW_IMAGES, renderMarkdown } from "../lib/markdown";
 import { hydrateMedia } from "../lib/media";
 import { normTag, type TagNode } from "../lib/tags";
 import type { NoteMeta, VaultInfo } from "../lib/types";
@@ -314,7 +315,8 @@ export function NoteView(props: Props) {
     timer.current = window.setTimeout(() => void save(), AUTOSAVE_MS);
   };
 
-  // Atajos (como Notable): Ctrl+S guarda y cierra el editor, Ctrl+E editar, Ctrl+Shift+T carpetas, Ctrl+Alt+S split.
+  // Atajos (como Notable): Ctrl+S guarda y cierra el editor, Ctrl+E editar, Ctrl+Shift+T carpetas, Ctrl+Alt+S split
+  // (desde la vista previa abre el editor con el split).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === "KeyS") {
@@ -329,7 +331,13 @@ export function NoteView(props: Props) {
         if (!noteRef.current.metadataError) propsRef.current.onEditing(!propsRef.current.editing);
       } else if (e.ctrlKey && e.altKey && !e.shiftKey && e.code === "KeyS") {
         e.preventDefault();
-        if (propsRef.current.editing) propsRef.current.onSplit(!propsRef.current.split);
+        // Editando, prende o apaga el split. Desde la vista previa, 2 en 1: abre el editor ya en split.
+        const p = propsRef.current;
+        if (p.editing) p.onSplit(!p.split);
+        else if (!noteRef.current.metadataError) {
+          p.onSplit(true);
+          p.onEditing(true);
+        }
       }
     };
     window.addEventListener("keydown", onKey);
@@ -544,6 +552,23 @@ export function NoteView(props: Props) {
 
   const onPreviewClick = (e: MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
+    const copyBtn = target.closest(".code-copy");
+    if (copyBtn instanceof HTMLButtonElement) {
+      void copyText(codeBlockText(copyBtn)).then((ok) => {
+        if (!ok) return props.onError("Couldn't copy to the clipboard.");
+        // Un momento con el tilde, como confirmación; el botón puede ya no existir (render nuevo).
+        window.clearTimeout(Number(copyBtn.dataset.timer));
+        copyBtn.classList.add("copied");
+        copyBtn.title = "Copied";
+        copyBtn.dataset.timer = String(
+          window.setTimeout(() => {
+            copyBtn.classList.remove("copied");
+            copyBtn.title = "Copy";
+          }, 1500),
+        );
+      });
+      return;
+    }
     const a = target.closest("a");
     if (!a) return;
     e.preventDefault();

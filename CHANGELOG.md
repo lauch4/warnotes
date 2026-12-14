@@ -6,6 +6,44 @@ All notable changes to WarNotes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Rename and delete folders** from their right-click menu. Renaming rewrites the folder on every
+  note in it and in its subfolders; with `/` you can move it inside another folder. If a folder with
+  that name already exists (ignoring capitals and accents), the two become one, under the existing
+  name. Deleting only removes the folder: its notes stay in All Notes and in their other folders, and
+  a folder with notes asks first. Dates don't change, the manual order follows the folder, and both
+  can be undone with Ctrl+Z.
+- **File → Open Containing Folder** shows the open note in your file manager (it was already in the
+  note's right-click menu).
+- **Copy button on code blocks.** The button at the top right of a code block copies it as it is,
+  without the trailing newline, ready to paste in a terminal. Exported HTML and PDF don't carry it.
+- **Delete permanently, in bulk, from the Trash.** Select notes there (Ctrl+A selects them all) and
+  delete them at once, after one confirmation. Like a single note, they go to your system trash.
+
+### Changed
+
+- **New folders go to the top level unless you say otherwise.** In the new folder box (the button
+  above the note list, File → New Folder… or the new **Ctrl+Shift+N**, which works from anywhere,
+  the editor included), Enter creates it at the top level and Ctrl+Enter inside the folder you're
+  standing on. Before, it always went inside the folder you were in, and the top level meant going
+  to All Notes first.
+- **Ctrl+Alt+S works from the preview too**: it opens the editor already in split view, one key
+  instead of two. While editing it still turns the split on and off. Same for Edit → Split View.
+- **New lettering.** The default, War, CIA, KGB and Sepia themes now use **Overpass**, based on the
+  lettering of US road signs, with **Red Hat Mono** for code. Menus, buttons, folder names and the
+  status bar are written normally instead of in spaced-out capitals. IBM Plex is gone; if you had
+  picked it in Customize → Fonts, you get the theme's font.
+- **Ctrl+Shift+B** puts exactly the selected text inside the ```` ```bash ```` block. Select a
+  command in the middle of a sentence and the text before and after it stays on its own lines.
+  Before, it wrapped the whole lines.
+
+### Fixed
+
+- Choosing a view in the sidebar (All Notes, a folder, Favorites…) shows the note list from the
+  top, also when you click the view you're already in. Before, the list kept the scroll of the
+  previous view and could open halfway down. The open note stays open.
+
 ## [1.5.0] - 2026-12-04
 
 ### Added

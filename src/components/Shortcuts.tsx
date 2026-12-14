@@ -5,6 +5,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
     title: "General",
     rows: [
       ["Ctrl+N", "New note, in the folder you're standing on"],
+      ["Ctrl+Shift+N", "New folder: Enter puts it at the top level, Ctrl+Enter inside the folder you're standing on"],
       ["Ctrl+F", "Search notes (inside the editor: find in the note)"],
       ["Ctrl+P", "Quick Open: go to a note by its title"],
       ["Ctrl+,", "Preferences"],
@@ -49,7 +50,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
     rows: [
       ["Ctrl+E", "Edit the note (again: back to the preview)"],
       ["Ctrl+S", "Save and close the editor"],
-      ["Ctrl+Alt+S", "Split view: editor and preview side by side"],
+      ["Ctrl+Alt+S", "Split view: edit with the preview beside it (again: editor only)"],
       ["Ctrl+Shift+T", "Choose the note's folders"],
       ["Ctrl+V", "Paste an image (Edit mode)"],
       ["Double-click an image", "Resize it (Enter applies, Esc cancels)"],
@@ -65,7 +66,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
       ["Shift+Alt+↑ / ↓", "Copy the line up or down"],
       ["Tab / Shift+Tab", "Indent / outdent"],
       ["Ctrl+Enter", "New line below"],
-      ["Ctrl+Shift+B", "Insert a ```bash code block (wraps the selected lines)"],
+      ["Ctrl+Shift+B", "Insert a ```bash code block (puts the selected text inside)"],
     ],
   },
 ];

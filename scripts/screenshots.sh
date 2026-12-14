@@ -115,14 +115,18 @@ for n in hero search folders; do
   magick "$SHOTS/$n.png" -strip "$OUT/$n.png"
 done
 cp "$SHOTS/hero.png" "$SHOTS/theme-warnotes.png"
-FONT="$(fc-match -f '%{file}' 'monospace:bold')"
+# Rótulos en la fuente de la app, con los nombres que muestra el menú de temas.
+FONT="$ROOT/node_modules/@fontsource/overpass/files/overpass-latin-600-normal.woff"
+[[ -f "$FONT" ]] || die "falta Overpass en node_modules (npm install)"
 tiles=()
 for t in warnotes war cia kgb dark light sepia aero aero-dark og custom; do
   case "$t" in
-    warnotes) label="DEFAULT" ;;
-    og) label="ZUNE" ;;
-    custom) label="CUSTOM  (DARK + DRACULA)" ;;
-    *) label="${t^^}" ;;
+    warnotes) label="Default" ;;
+    cia|kgb) label="${t^^}" ;;
+    aero-dark) label="Aero Dark" ;;
+    og) label="Zune" ;;
+    custom) label="Custom (Dark + Dracula)" ;;
+    *) label="${t^}" ;;
   esac
   magick "$SHOTS/theme-$t.png" -resize 680x -background '#0d1014' -gravity north -splice 0x44 \
     -font "$FONT" -pointsize 22 -fill '#d29922' -annotate +0+10 "$label" "$WORK/tile-$t.png"
